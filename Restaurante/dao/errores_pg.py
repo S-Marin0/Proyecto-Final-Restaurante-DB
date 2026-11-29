@@ -46,7 +46,7 @@ def traducir_error_pg(exc: pyodbc.Error) -> Exception:
     detalle = str(exc.args[1]).lower() if len(exc.args) >= 2 else str(exc).lower()
 
     # 1. Errores de conexion / base caida o dormida
-    if sqlstate.startswith("08") or sqlstate.startswith("HYT") or "connection" in detalle and "closed" in detalle:
+    if sqlstate.startswith("08") or sqlstate.startswith("HYT") or ("connection" in detalle and "closed" in detalle):
         return ErrorConexionBD(
             "Se perdio la comunicacion con PostgreSQL (la base puede estar dormida o caída). "
             "Intente nuevamente en unos segundos."
@@ -68,6 +68,10 @@ def traducir_error_pg(exc: pyodbc.Error) -> Exception:
             msg = "Ya existe una mesa registrada con ese numero."
         elif "menu_nombre_menu_key" in detalle:
             msg = "Ya existe un menu con ese mismo nombre."
+        elif "categoriaplato_nombre_categoria_plato_key" in detalle:
+            msg = "Ya existe una categoria con ese mismo nombre."
+        elif "factura_pkey" in detalle:
+            msg = "Ya existe una factura registrada con ese mismo numero de factura."
         elif "uq_receta_plato_ingrediente" in detalle:
             msg = "Ese ingrediente ya esta incluido en la receta de este plato."
         else:
@@ -82,12 +86,22 @@ def traducir_error_pg(exc: pyodbc.Error) -> Exception:
             msg = "El tiempo de preparacion no puede ser negativo. Ingrese 0 o mas minutos."
         elif "cantidad_personas" in detalle:
             msg = "La cantidad de personas de la reserva debe ser mayor que cero."
+        elif "numero_mesa" in detalle:
+            msg = "El numero de mesa debe ser mayor que cero."
+        elif "capacidad_mesa" in detalle:
+            msg = "La capacidad de la mesa debe ser mayor que cero."
         elif "stock_actual" in detalle:
             msg = "La operacion dejaria el stock del ingrediente en negativo."
+        elif "stock_minimo" in detalle:
+            msg = "El stock minimo del ingrediente no puede ser negativo."
+        elif "precio_adicional" in detalle:
+            msg = "El precio adicional del ingrediente no puede ser negativo."
+        elif "monto_total" in detalle:
+            msg = "El monto total de la factura no puede ser negativo."
         elif "chk_ingrediente_unidad" in detalle:
             msg = "La unidad de medida del ingrediente solo puede ser 'g', 'ml' o 'unidad'."
         elif "chk_movimiento_signo" in detalle:
-            msg = "El signo del movimiento de inventario no corresponde a su tipo (venta negativa, compra positiva)."
+            msg = "El signo del movimiento de inventario no corresponde a su tipo (salida negativa, entrada positiva)."
         else:
             msg = "Uno de los valores ingresados incumple las reglas de rango o dominio del negocio."
         return ErrorNegocioBD("CHECK", msg, sqlstate="23514")
@@ -100,11 +114,22 @@ def traducir_error_pg(exc: pyodbc.Error) -> Exception:
                 "de una receta activa. En su lugar, cambie su estado a 'Descontinuado'."
             )
         elif "plato_id_categoria_plato_fkey" in detalle:
-            msg = "La categoria de plato seleccionada no existe en el catalogo del restaurante."
+            msg = (
+                "La categoria de plato no existe o no puede eliminarse porque tiene platos asociados."
+            )
         elif "plato_id_estado_plato_fkey" in detalle:
             msg = "El estado de plato seleccionado no existe en el catalogo del restaurante."
         elif "plato_id_menu_fkey" in detalle:
-            msg = "El menu seleccionado no existe en el sistema."
+            msg = "El menu seleccionado no existe o no puede eliminarse porque tiene platos asociados."
+        elif "menu_id_estado_menu_fkey" in detalle:
+            msg = "El estado de menu seleccionado no existe en el catalogo."
+        elif "receta_id_ingrediente_fkey" in detalle or "movimientoinventario_id_ingrediente_fkey" in detalle or "personalizaciondetalle_id_ingrediente_fkey" in detalle:
+            msg = (
+                "No se puede eliminar este ingrediente porque esta asociado a una receta, "
+                "movimiento de inventario o personalizacion de pedido."
+            )
+        elif "pedido_id_mesa_fkey" in detalle or "reserva_id_mesa_fkey" in detalle:
+            msg = "No se puede eliminar esta mesa porque tiene pedidos o reservas asociadas."
         elif "reserva_cedula_cliente_fkey" in detalle:
             msg = "El cliente indicado no esta registrado en el sistema."
         elif "reserva_id_mesa_fkey" in detalle:
@@ -114,7 +139,7 @@ def traducir_error_pg(exc: pyodbc.Error) -> Exception:
         elif "mesa_id_estado_mesa_fkey" in detalle:
             msg = "El estado asignado a la mesa no existe en el catalogo de estados."
         elif "factura_id_pedido_fkey" in detalle:
-            msg = "No se puede eliminar un pedido que ya tiene factura emitida."
+            msg = "El pedido indicado no existe o no se puede eliminar un pedido con factura emitida."
         else:
             msg = (
                 "La operacion hace referencia a un registro inexistente o intenta borrar un dato "

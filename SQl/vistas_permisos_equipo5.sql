@@ -132,11 +132,19 @@ GRANT USAGE ON SEQUENCE pedido_id_pedido_seq, detallepedido_id_detalle_seq,
 -- rol_operacion tambien lee las vistas y el resto de tablas que usan sus pantallas.
 GRANT SELECT ON v_pedido_publico, v_cliente_publico, v_plato_publico, v_linea_pedido TO rol_operacion;
 GRANT SELECT ON Reserva, TipoReserva, EstadoReserva, EstadoMesa, CategoriaPlato,
-                EstadoPlato, Menu, Receta, MovimientoInventario TO rol_operacion;
--- Formularios: gestiona la carta (platos) y las reservas. Borrar un plato solo
--- funciona si nunca se vendio (la llave foranea de DetallePedido lo impide);
--- los pedidos y las facturas siguen sin DELETE.
-GRANT INSERT, UPDATE, DELETE ON Plato TO rol_operacion;
-GRANT INSERT, UPDATE ON Reserva TO rol_operacion;
-GRANT UPDATE (id_estado_mesa) ON Mesa TO rol_operacion;
-GRANT USAGE ON SEQUENCE plato_id_plato_seq, reserva_id_reserva_seq TO rol_operacion;
+                EstadoPlato, Menu, EstadoMenu, Receta, MovimientoInventario, Factura TO rol_operacion;
+-- Formularios operativos:
+--   * Carta: platos, menus y categorias (borrar solo funciona si no tienen hijos por RESTRICT).
+--   * Salon y reservas: mesas y reservas.
+--   * Inventario: ingredientes y registro de movimientos (sin borrar/editar historial de movimientos).
+--   * Facturacion: crear y actualizar facturas (los pedidos y las facturas siguen sin DELETE).
+GRANT INSERT, UPDATE, DELETE ON Plato, Menu, CategoriaPlato, Mesa, Ingrediente TO rol_operacion;
+GRANT INSERT, UPDATE ON Reserva, Factura TO rol_operacion;
+GRANT INSERT ON MovimientoInventario TO rol_operacion;
+GRANT USAGE ON SEQUENCE plato_id_plato_seq,
+                        reserva_id_reserva_seq,
+                        menu_id_menu_seq,
+                        categoriaplato_id_categoria_plato_seq,
+                        mesa_id_mesa_seq,
+                        ingrediente_id_ingrediente_seq,
+                        movimientoinventario_id_movimiento_seq TO rol_operacion;

@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Gestion de Inventario{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Gestion de Inventario e Insumos</h2>
+  <p>Administre ingredientes y registre entradas o salidas de stock en transacciones atomicas.</p>
+</div>
+
+{% if error_permiso %}
+  <div class="alert alert-permiso">
+    <strong>Acceso restringido por la base de datos:</strong><br>
+    {{ error_permiso }}<br>
+    <span style="font-size:0.86rem;">Cambie al perfil <strong>Operacion</strong> en la barra superior para gestionar el inventario.</span>
+  </div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% else %}
+  <div class="grid-2">
+    <div class="card">
+      <h2>Agregar o descontar stock (Movimiento)</h2>
+      <p class="muted">Registra el movimiento en <code>MovimientoInventario</code> y actualiza <code>Ingrediente.stock_actual</code> en una misma transaccion (bloqueando stock negativo).</p>
+      <form method="post" action="{{ url_for('inventario_movimiento') }}">
+        <div class="form-row">
+          <div class="field">
+            <label for="mov_ingrediente">Ingrediente</label>
+            <select id="mov_ingrediente" name="id_ingrediente" required>
+              {% for i in ingredientes %}
+                <option value="{{ i.id_ingrediente }}">{{ i.nombre_ingrediente }} ({{ i.stock_actual }} {{ i.unidad_medida }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field" style="max-width:190px;">
+            <label for="tipo_movimiento">Operacion</label>
+            <select id="tipo_movimiento" name="tipo_movimiento">
+              <option value="ENTRADA_COMPRA">Entrada / Compra (+)</option>
+              <option value="SALIDA_VENTA">Salida / Descuento (-)</option>
+            </select>
+          </div>
+          <div class="field" style="max-width:140px;">
+            <label for="cantidad_mov">Cantidad *</label>
+            <input type="number" step="any" id="cantidad_mov" name="cantidad" value="10" required>
+          </div>
+        </div>
+        <div style="margin-top:12px; text-align:right;">
+          <button type="submit" class="btn btn-success">Aplicar movimiento</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Registrar nuevo ingrediente</h2>
+      <p class="muted">Si ingresa stock inicial mayor a 0, se crea automaticamente su movimiento inicial.</p>
+      <form method="post" action="{{ url_for('ingrediente_crear') }}">
+        <div class="form-row">
+          <div class="field">
+            <label for="nombre_ingrediente">Nombre *</label>
+            <input type="text" id="nombre_ingrediente" name="nombre_ingrediente" required placeholder="Ej. Queso mozzarella">
+          </div>
+          <div class="field" style="max-width:120px;">
+            <label for="unidad_medida">Unidad *</label>
+            <select id="unidad_medida" name="unidad_medida">
+              {% for u in unidades %}
+                <option value="{{ u }}">{{ u }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field" style="max-width:130px;">
+            <label for="stock_inicial">Stock inicial</label>
+            <input type="number" step="any" id="stock_inicial" name="stock_inicial" value="0">
+          </div>
+        </div>
+        <div class="form-row" style="margin-top:10px;">
+          <div class="field" style="max-width:130px;">
+            <label for="stock_minimo">Stock minimo</label>
+            <input type="number" step="any" id="stock_minimo" name="stock_minimo" value="0">
+          </div>
+          <div class="field" style="max-width:140px;">
+            <label for="precio_adicional">Precio extra (COP)</label>
+            <input type="number" step="any" id="precio_adicional" name="precio_adicional" value="0">
+          </div>
+          <div class="field">
+            <label for="ubicacion">Ubicacion</label>
+            <input type="text" id="ubicacion" name="ubicacion" placeholder="Ej. Nevera Lacteos">
+          </div>
+          <div>
+            <button type="submit" class="btn">Crear ingrediente</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Ingredientes en inventario ({{ ingredientes | length }})</h2>
+    <p class="muted">Edite nombre, unidad, stock minimo, recargo adicional o ubicacion. Para cambiar el stock actual, use el formulario de movimiento arriba.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Stock actual</th>
+          <th>Datos del ingrediente</th>
+          <th>Retirar</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for i in ingredientes %}
+          <tr class="{% if i.stock_actual < i.stock_minimo %}highlight-alert{% endif %}">
+            <td><strong>#{{ i.id_ingrediente }}</strong></td>
+            <td>
+              <strong>{{ i.stock_actual }}</strong> {{ i.unidad_medida }}
+              {% if i.stock_actual < i.stock_minimo %}
+                <br><span class="badge badge-red">Bajo minimo</span>
+              {% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('ingrediente_actualizar') }}" class="form-row" style="gap:6px;">
+                <input type="hidden" name="id_ingrediente" value="{{ i.id_ingrediente }}">
+                <input type="text" name="nombre_ingrediente" value="{{ i.nombre_ingrediente }}" required style="flex:2; min-width:150px;" title="Nombre">
+                <select name="unidad_medida" style="width:92px;" title="Unidad">
+                  {% for u in unidades %}
+                    <option value="{{ u }}" {% if u == i.unidad_medida %}selected{% endif %}>{{ u }}</option>
+                  {% endfor %}
+                </select>
+                <input type="number" step="any" name="stock_minimo" value="{{ i.stock_minimo }}" style="width:95px;" title="Stock minimo">
+                <input type="number" step="any" name="precio_adicional" value="{{ i.precio_adicional }}" style="width:95px;" title="Precio adicional">
+                <input type="text" name="ubicacion" value="{{ i.ubicacion or '' }}" placeholder="Ubicacion" style="flex:1; min-width:120px;" title="Ubicacion">
+                <button type="submit" class="btn btn-sm">Guardar</button>
+              </form>
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('ingrediente_eliminar') }}" data-nombre="{{ i.nombre_ingrediente }}" onsubmit="return confirm('¿Seguro que desea eliminar ' + this.dataset.nombre + '?');">
+                <input type="hidden" name="id_ingrediente" value="{{ i.id_ingrediente }}">
+                <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Ultimos 20 movimientos de inventario</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Fecha</th>
+          <th>Ingrediente</th>
+          <th>Tipo</th>
+          <th>Cantidad</th>
+          <th>Pedido</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in movimientos %}
+          <tr>
+            <td><strong>#{{ m.id_movimiento }}</strong></td>
+            <td>{{ m.fecha_hora_movimiento }}</td>
+            <td>{{ m.nombre_ingrediente }}</td>
+            <td>
+              <span class="badge {% if m.tipo_movimiento == 'ENTRADA_COMPRA' %}badge-green{% else %}badge-warn{% endif %}">
+                {{ m.tipo_movimiento }}
+              </span>
+            </td>
+            <td><strong>{{ m.cantidad_movimiento }}</strong> {{ m.unidad_medida }}</td>
+            <td>{% if m.id_pedido %}#{{ m.id_pedido }}{% else %}<span class="muted">Manual / Compra</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

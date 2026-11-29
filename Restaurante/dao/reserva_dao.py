@@ -21,10 +21,22 @@ from config.conexion import obtener_cursor
 from dao.errores_pg import ErrorNegocioBD, traducir_error_pg
 
 
-ESTADO_MESA_RESERVADA = 3
-ESTADO_RESERVA_PENDIENTE = 1
-ESTADO_RESERVA_CANCELADA = 4
 ESTADO_MESA_INVALIDO_FALLO = 9999
+
+
+def _obtener_id_estado(cur, tabla: str, col_id: str, col_nombre: str, nombre: str) -> int:
+    """Obtiene el id de un estado de catalogo por su nombre exacto."""
+    cur.execute(
+        f"SELECT {col_id} FROM {tabla} WHERE {col_nombre} = ?",
+        (nombre,),
+    )
+    fila = cur.fetchone()
+    if not fila:
+        raise ErrorNegocioBD(
+            "REGLA_NEGOCIO",
+            f"No existe el estado '{nombre}' en el catalogo {tabla}.",
+        )
+    return fila[0]
 
 
 def listar_reservas(rol: str = "operacion") -> list[dict]:
@@ -262,13 +274,26 @@ def registrar_reserva_transaccion(
             nombre_tipo, duracion_horas = fila_tipo[0], fila_tipo[1]
 
             # --------------------------------------------------
+            # OBTENER IDS DE ESTADOS POR NOMBRE
+            # --------------------------------------------------
+            id_estado_reserva_pendiente = _obtener_id_estado(
+                cur, "EstadoReserva", "id_estado_reserva", "nombre_estado_reserva", "Pendiente"
+            )
+            id_estado_reserva_cancelada = _obtener_id_estado(
+                cur, "EstadoReserva", "id_estado_reserva", "nombre_estado_reserva", "Cancelada"
+            )
+            id_estado_mesa_reservada = _obtener_id_estado(
+                cur, "EstadoMesa", "id_estado_mesa", "nombre_estado_mesa", "Reservada"
+            )
+
+            # --------------------------------------------------
             # VALIDAR SOLAPAMIENTO
             # --------------------------------------------------
             cur.execute(
                 sql_solapamiento,
                 (
                     id_mesa,
-                    ESTADO_RESERVA_CANCELADA,
+                    id_estado_reserva_cancelada,
                     fecha_hora_inicio,
                     duracion_horas,
                     fecha_hora_inicio,
@@ -297,7 +322,7 @@ def registrar_reserva_transaccion(
                     cedula_cliente,
                     id_mesa,
                     id_tipo_reserva,
-                    ESTADO_RESERVA_PENDIENTE,
+                    id_estado_reserva_pendiente,
                 ),
             )
 
@@ -309,7 +334,7 @@ def registrar_reserva_transaccion(
             estado_destino = (
                 ESTADO_MESA_INVALIDO_FALLO
                 if forzar_fallo
-                else ESTADO_MESA_RESERVADA
+                else id_estado_mesa_reservada
             )
 
             try:

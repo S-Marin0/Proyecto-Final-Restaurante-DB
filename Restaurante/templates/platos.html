@@ -111,8 +111,7 @@
       <thead>
         <tr>
           <th>#</th>
-          <th>Nombre, precio, tiempo y estado</th>
-          <th>Categoria / Menu</th>
+          <th>Datos del plato (edicion completa)</th>
           <th>Retirar</th>
         </tr>
       </thead>
@@ -121,22 +120,39 @@
           <tr>
             <td><strong>#{{ p.id_plato }}</strong></td>
             <td>
-              <form method="post" action="{{ url_for('platos_actualizar') }}" class="form-row" style="gap:6px;">
+              <form method="post" action="{{ url_for('platos_actualizar') }}">
                 <input type="hidden" name="id_plato" value="{{ p.id_plato }}">
-                <input type="text" name="nombre_plato" value="{{ p.nombre_plato }}" style="flex:2; min-width:165px;">
-                <input type="number" step="any" name="precio_base" value="{{ p.precio_base }}" style="width:110px;">
-                <input type="number" name="tiempo_preparacion_min" value="{{ p.tiempo_preparacion_min }}" style="width:72px;">
-                <select name="id_estado_plato" style="width:135px;">
-                  {% for e in catalogos.estados %}
-                    <option value="{{ e.id }}" {% if e.id == p.id_estado_plato %}selected{% endif %}>{{ e.nombre }}</option>
-                  {% endfor %}
-                </select>
-                <button type="submit" class="btn btn-sm">Guardar</button>
+                <div class="form-row" style="gap:6px;">
+                  <input type="text" name="nombre_plato" value="{{ p.nombre_plato }}" required style="flex:2; min-width:165px;" title="Nombre del plato">
+                  <input type="number" step="any" name="precio_base" value="{{ p.precio_base }}" required style="width:110px;" title="Precio base (COP)">
+                  <input type="number" name="tiempo_preparacion_min" value="{{ p.tiempo_preparacion_min }}" required style="width:72px;" title="Tiempo en minutos">
+                  <select name="id_estado_plato" style="width:135px;" title="Estado">
+                    {% for e in catalogos.estados %}
+                      <option value="{{ e.id }}" {% if e.id == p.id_estado_plato %}selected{% endif %}>{{ e.nombre }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="form-row" style="gap:6px; margin-top:6px;">
+                  <input type="text" name="descripcion_plato" value="{{ p.descripcion_plato or '' }}" placeholder="Descripcion del plato" style="flex:2; min-width:165px;">
+                  <select name="id_categoria_plato" style="width:155px;" title="Categoria">
+                    {% for c in catalogos.categorias %}
+                      <option value="{{ c.id }}" {% if c.id == p.id_categoria_plato %}selected{% endif %}>{{ c.nombre }}</option>
+                    {% endfor %}
+                  </select>
+                  <select name="id_menu" style="width:165px;" title="Menu">
+                    {% for m in catalogos.menus %}
+                      <option value="{{ m.id }}" {% if m.id == p.id_menu %}selected{% endif %}>{{ m.nombre }}</option>
+                    {% endfor %}
+                  </select>
+                  <label style="display:flex; align-items:center; gap:5px; font-weight:500; font-size:0.82rem; white-space:nowrap;">
+                    <input type="checkbox" name="es_personalizable" {% if p.es_personalizable %}checked{% endif %}> Personalizable
+                  </label>
+                  <button type="submit" class="btn btn-sm">Guardar</button>
+                </div>
               </form>
             </td>
-            <td class="muted">{{ p.nombre_categoria_plato }}<br><small>{{ p.nombre_menu }}</small></td>
             <td>
-              <form method="post" action="{{ url_for('platos_eliminar') }}" onsubmit="return confirm('¿Seguro que desea eliminar el plato {{ p.nombre_plato }}?');">
+              <form method="post" action="{{ url_for('platos_eliminar') }}" data-nombre="{{ p.nombre_plato }}" onsubmit="return confirm('¿Seguro que desea eliminar el plato ' + this.dataset.nombre + '?');">
                 <input type="hidden" name="id_plato" value="{{ p.id_plato }}">
                 <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
               </form>

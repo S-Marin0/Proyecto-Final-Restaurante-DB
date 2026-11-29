@@ -88,6 +88,10 @@ El script ejecuta la misma busqueda sobre `v_plato_publico` con la entrada `' OR
   - `detalle_dao.py`: Req 4 (JOIN de 4 y 6 tablas + `LEFT JOIN` con ceros visibles).
   - `alertas_dao.py`: Req 5 (`NOT EXISTS` + subconsulta correlacionada).
   - `vistas_dao.py`: Req 6 y 7 (lectura sobre `v_pedido_publico` y `v_cliente_publico` + pruebas reales de permisos).
-  - `plato_dao.py`: Req 8 (`INSERT`, `UPDATE`, `DELETE` con conteo de filas afectadas).
+  - `plato_dao.py`: Req 8 (`INSERT`, `UPDATE`, `DELETE` completo de `Plato` con conteo de filas afectadas).
+  - `catalogo_dao.py`: CRUD de `Menu` y `CategoriaPlato` (lectura de `EstadoMenu`).
+  - `mesa_dao.py`: CRUD completo de `Mesa` (numero, capacidad y estado).
+  - `inventario_dao.py`: CRUD de `Ingrediente` y registro atomico de movimientos (`ENTRADA_COMPRA` / `SALIDA_VENTA`) sincronizando `stock_actual`.
+  - `factura_dao.py`: lectura, emision (`INSERT`) y actualizacion (`UPDATE`) de `Factura` (sin `DELETE`, preservando la regla de ventas intocables).
   - `reserva_dao.py`: Req 9 y Regla B.2 (validacion de capacidad + no solapamiento, transaccion `Reserva` + `Mesa`, `COMMIT` / `ROLLBACK` y fallo forzado a la mitad).
 - `pruebas/demo_inyeccion_sql.py`: Req 10 (archivo aparte de demostracion de inyeccion SQL).

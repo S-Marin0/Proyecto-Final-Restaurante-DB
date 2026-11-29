@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Menus y Categorias{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Menus y Categorias de Platos</h2>
+  <p>Cree, edite o retire menus y categorias disponibles para organizar los platos de la carta.</p>
+</div>
+
+{% if error_permiso %}
+  <div class="alert alert-permiso">
+    <strong>Acceso restringido por la base de datos:</strong><br>
+    {{ error_permiso }}<br>
+    <span style="font-size:0.86rem;">Cambie al perfil <strong>Operacion</strong> en la barra superior para administrar menus y categorias.</span>
+  </div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% else %}
+  <div class="grid-2">
+    <div class="card">
+      <h2>Nuevo menu</h2>
+      <form method="post" action="{{ url_for('menu_crear') }}">
+        <div class="form-row">
+          <div class="field">
+            <label for="nombre_menu">Nombre del menu *</label>
+            <input type="text" id="nombre_menu" name="nombre_menu" required placeholder="Ej. Menu Nocturno">
+          </div>
+          <div class="field" style="max-width:170px;">
+            <label for="id_estado_menu">Estado</label>
+            <select id="id_estado_menu" name="id_estado_menu">
+              {% for e in estados_menu %}
+                <option value="{{ e.id }}">{{ e.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-success">Agregar menu</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Nueva categoria de plato</h2>
+      <form method="post" action="{{ url_for('categoria_crear') }}">
+        <div class="form-row">
+          <div class="field">
+            <label for="nombre_categoria_plato">Nombre de categoria *</label>
+            <input type="text" id="nombre_categoria_plato" name="nombre_categoria_plato" required placeholder="Ej. Entradas">
+          </div>
+          <div class="field">
+            <label for="descripcion_categoria_plato">Descripcion</label>
+            <input type="text" id="descripcion_categoria_plato" name="descripcion_categoria_plato" placeholder="Opcional">
+          </div>
+          <div>
+            <button type="submit" class="btn btn-success">Agregar categoria</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Menus registrados ({{ menus | length }})</h2>
+    <p class="muted">Los menus que ya tienen platos asociados no pueden eliminarse por integridad referencial.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Nombre y estado</th>
+          <th>Platos</th>
+          <th>Retirar</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in menus %}
+          <tr>
+            <td><strong>#{{ m.id_menu }}</strong></td>
+            <td>
+              <form method="post" action="{{ url_for('menu_actualizar') }}" class="form-row" style="gap:8px;">
+                <input type="hidden" name="id_menu" value="{{ m.id_menu }}">
+                <input type="text" name="nombre_menu" value="{{ m.nombre_menu }}" required style="flex:2; min-width:180px;">
+                <select name="id_estado_menu" style="width:145px;">
+                  {% for e in estados_menu %}
+                    <option value="{{ e.id }}" {% if e.id == m.id_estado_menu %}selected{% endif %}>{{ e.nombre }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm">Guardar</button>
+              </form>
+            </td>
+            <td><span class="badge badge-warm">{{ m.total_platos }}</span></td>
+            <td>
+              <form method="post" action="{{ url_for('menu_eliminar') }}" data-nombre="{{ m.nombre_menu }}" onsubmit="return confirm('¿Eliminar el menu ' + this.dataset.nombre + '?');">
+                <input type="hidden" name="id_menu" value="{{ m.id_menu }}">
+                <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Categorias de platos ({{ categorias | length }})</h2>
+    <p class="muted">Las categorias con platos asociados estan protegidas por <code>ON DELETE RESTRICT</code>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Nombre y descripcion</th>
+          <th>Platos</th>
+          <th>Retirar</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in categorias %}
+          <tr>
+            <td><strong>#{{ c.id_categoria_plato }}</strong></td>
+            <td>
+              <form method="post" action="{{ url_for('categoria_actualizar') }}" class="form-row" style="gap:8px;">
+                <input type="hidden" name="id_categoria_plato" value="{{ c.id_categoria_plato }}">
+                <input type="text" name="nombre_categoria_plato" value="{{ c.nombre_categoria_plato }}" required style="flex:1; min-width:160px;">
+                <input type="text" name="descripcion_categoria_plato" value="{{ c.descripcion_categoria_plato or '' }}" placeholder="Descripcion" style="flex:2; min-width:180px;">
+                <button type="submit" class="btn btn-sm">Guardar</button>
+              </form>
+            </td>
+            <td><span class="badge badge-warm">{{ c.total_platos }}</span></td>
+            <td>
+              <form method="post" action="{{ url_for('categoria_eliminar') }}" data-nombre="{{ c.nombre_categoria_plato }}" onsubmit="return confirm('¿Eliminar la categoria ' + this.dataset.nombre + '?');">
+                <input type="hidden" name="id_categoria_plato" value="{{ c.id_categoria_plato }}">
+                <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

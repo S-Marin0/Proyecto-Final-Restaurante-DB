@@ -101,14 +101,15 @@ def tasa_reservas_pendientes(rol: str = "operacion") -> dict:
     Requiere acceso a la tabla Reserva (disponible para rol_operacion).
     """
     sql = """
-        SELECT COUNT(*) FILTER (WHERE r.id_estado_reserva = 1) AS pendientes,
+        SELECT COUNT(*) FILTER (WHERE er.nombre_estado_reserva = 'Pendiente') AS pendientes,
                COUNT(*) AS total_reservas,
                COALESCE(
-                   ROUND(100.0 * COUNT(*) FILTER (WHERE r.id_estado_reserva = 1)
+                   ROUND(100.0 * COUNT(*) FILTER (WHERE er.nombre_estado_reserva = 'Pendiente')
                          / NULLIF(COUNT(*), 0), 2),
                    0.00
                ) AS pct_pendientes
         FROM Reserva r
+        JOIN EstadoReserva er ON er.id_estado_reserva = r.id_estado_reserva
     """
     try:
         with obtener_cursor(rol=rol, autocommit=True) as (_, cur):

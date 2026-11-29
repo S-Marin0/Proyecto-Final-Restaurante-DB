@@ -135,9 +135,29 @@
       <a href="{{ url_for('alertas') }}" class="btn btn-sm">Ver alertas</a>
     </div>
     <div class="card" style="margin-bottom:0;">
-      <h3>Administrar Carta</h3>
+      <h3>Administrar Platos</h3>
       <p class="muted">Crear, actualizar precios o retirar platos con validacion de integridad.</p>
       <a href="{{ url_for('platos') }}" class="btn btn-success btn-sm">Gestionar platos</a>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+      <h3>Menus y Categorias</h3>
+      <p class="muted">Agregar, editar o retirar menus del restaurante y categorias de la carta.</p>
+      <a href="{{ url_for('catalogos') }}" class="btn btn-success btn-sm">Gestionar catalogos</a>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+      <h3>Mesas del Salon</h3>
+      <p class="muted">Agregar nuevas mesas, ajustar capacidad/estado o retirar mesas sin historial.</p>
+      <a href="{{ url_for('mesas') }}" class="btn btn-success btn-sm">Gestionar mesas</a>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+      <h3>Inventario de Cocina</h3>
+      <p class="muted">Crear o editar ingredientes y registrar entradas de compra o salidas de stock.</p>
+      <a href="{{ url_for('inventario') }}" class="btn btn-success btn-sm">Gestionar inventario</a>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+      <h3>Facturacion</h3>
+      <p class="muted">Emitir y actualizar facturas de pedidos conservando la proteccion ante borrados.</p>
+      <a href="{{ url_for('facturas') }}" class="btn btn-sm">Gestionar facturas</a>
     </div>
     <div class="card" style="margin-bottom:0;">
       <h3>Reservas de Mesas</h3>

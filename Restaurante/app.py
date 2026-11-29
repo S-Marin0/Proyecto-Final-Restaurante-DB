@@ -22,7 +22,19 @@ if str(_CARPETA_APP) not in sys.path:
     sys.path.insert(0, str(_CARPETA_APP))
 
 from config.conexion import ErrorConexionBD, ROLES_VALIDOS, verificar_conexion
-from dao import alertas_dao, busqueda_dao, detalle_dao, plato_dao, reportes_dao, reserva_dao, vistas_dao
+from dao import (
+    alertas_dao,
+    busqueda_dao,
+    catalogo_dao,
+    detalle_dao,
+    factura_dao,
+    inventario_dao,
+    mesa_dao,
+    plato_dao,
+    reportes_dao,
+    reserva_dao,
+    vistas_dao,
+)
 from dao.errores_pg import ErrorNegocioBD, ErrorPermisoBD
 
 app = Flask(__name__)
@@ -81,10 +93,28 @@ def cambiar_rol():
 
     destino = request.form.get("next") or url_for("inicio")
     # Al pasar a modo Cliente desde una pantalla interna, vuelve a la portada del cliente
-    rutas_internas = ("/reportes", "/detalle", "/alertas", "/platos", "/reservas")
+    rutas_internas = (
+        "/reportes",
+        "/detalle",
+        "/alertas",
+        "/platos",
+        "/reservas",
+        "/inventario",
+        "/catalogos",
+        "/mesas",
+        "/facturas",
+    )
     if nuevo_rol == "consulta" and any(destino.startswith(r) for r in rutas_internas):
         return redirect(url_for("inicio"))
     return redirect(destino)
+
+
+def _flash_resultado_dml(filas: int, mensaje_ok: str, mensaje_vacio: str) -> None:
+    """Informa exito con conteo de filas o advertencia si el registro no existia."""
+    if filas and filas > 0:
+        flash(f"{mensaje_ok} Filas afectadas: {filas}.", "success")
+    else:
+        flash(mensaje_vacio, "warning")
 
 
 # ------------------------------------------------------------------
@@ -415,9 +445,13 @@ def platos_actualizar():
     try:
         id_plato = int(request.form.get("id_plato", "0"))
         nombre = request.form.get("nombre_plato", "").strip()
+        descripcion = request.form.get("descripcion_plato", "").strip()
         precio_base = Decimal(request.form.get("precio_base", "0").strip())
         tiempo_min = int(request.form.get("tiempo_preparacion_min", "0").strip())
+        es_personalizable = request.form.get("es_personalizable") == "on"
+        id_categoria = int(request.form.get("id_categoria_plato", "1"))
         id_estado = int(request.form.get("id_estado_plato", "1"))
+        id_menu = int(request.form.get("id_menu", "1"))
     except (InvalidOperation, ValueError):
         flash("Datos numericos invalidos al actualizar el plato.", "error")
         return redirect(url_for("platos"))
@@ -430,12 +464,20 @@ def platos_actualizar():
         filas = plato_dao.actualizar_plato(
             id_plato=id_plato,
             nombre_plato=nombre,
+            descripcion_plato=descripcion,
             precio_base=precio_base,
             tiempo_preparacion_min=tiempo_min,
+            es_personalizable=es_personalizable,
+            id_categoria_plato=id_categoria,
             id_estado_plato=id_estado,
+            id_menu=id_menu,
             rol=rol,
         )
-        flash(f"Plato #{id_plato} actualizado correctamente. Filas afectadas: {filas}.", "success")
+        _flash_resultado_dml(
+            filas,
+            f"Plato #{id_plato} actualizado correctamente.",
+            f"No se encontro el plato #{id_plato} para actualizar.",
+        )
     except ErrorPermisoBD as exc:
         flash(exc.mensaje, "permiso")
     except ErrorNegocioBD as exc:
@@ -457,7 +499,11 @@ def platos_eliminar():
 
     try:
         filas = plato_dao.eliminar_plato(id_plato=id_plato, rol=rol)
-        flash(f"Plato #{id_plato} eliminado correctamente. Filas afectadas: {filas}.", "success")
+        _flash_resultado_dml(
+            filas,
+            f"Plato #{id_plato} eliminado correctamente.",
+            f"No se encontro el plato #{id_plato} para eliminar.",
+        )
     except ErrorPermisoBD as exc:
         flash(exc.mensaje, "permiso")
     except ErrorNegocioBD as exc:
@@ -466,6 +512,565 @@ def platos_eliminar():
         flash(str(exc), "error")
 
     return redirect(url_for("platos"))
+
+
+# ------------------------------------------------------------------
+# Gestion de Catalogos: Menus y Categorias de Platos
+# ------------------------------------------------------------------
+@app.route("/catalogos", methods=["GET"])
+def catalogos():
+    rol = rol_actual()
+    error_bd = None
+    error_permiso = None
+    menus = []
+    estados_menu = []
+    categorias = []
+
+    try:
+        menus = catalogo_dao.listar_menus(rol=rol)
+        estados_menu = catalogo_dao.listar_estados_menu(rol=rol)
+        categorias = catalogo_dao.listar_categorias_plato(rol=rol)
+    except ErrorPermisoBD as exc:
+        error_permiso = exc.mensaje
+    except (ErrorConexionBD, ErrorNegocioBD) as exc:
+        error_bd = str(exc)
+
+    return render_template(
+        "catalogos.html",
+        menus=menus,
+        estados_menu=estados_menu,
+        categorias=categorias,
+        error_bd=error_bd,
+        error_permiso=error_permiso,
+    )
+
+
+@app.route("/catalogos/menu/crear", methods=["POST"])
+def menu_crear():
+    rol = rol_actual()
+    nombre = request.form.get("nombre_menu", "").strip()
+    if not nombre:
+        flash("El nombre del menu es obligatorio.", "error")
+        return redirect(url_for("catalogos"))
+    try:
+        id_estado = int(request.form.get("id_estado_menu", "1"))
+        filas = catalogo_dao.crear_menu(nombre_menu=nombre, id_estado_menu=id_estado, rol=rol)
+        _flash_resultado_dml(filas, f"Menu '{nombre}' creado correctamente.", "No se creo el menu.")
+    except ValueError:
+        flash("Estado de menu invalido.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("catalogos"))
+
+
+@app.route("/catalogos/menu/actualizar", methods=["POST"])
+def menu_actualizar():
+    rol = rol_actual()
+    nombre = request.form.get("nombre_menu", "").strip()
+    if not nombre:
+        flash("El nombre del menu no puede quedar vacio.", "error")
+        return redirect(url_for("catalogos"))
+    try:
+        id_menu = int(request.form.get("id_menu", "0"))
+        id_estado = int(request.form.get("id_estado_menu", "1"))
+        filas = catalogo_dao.actualizar_menu(
+            id_menu=id_menu, nombre_menu=nombre, id_estado_menu=id_estado, rol=rol
+        )
+        _flash_resultado_dml(
+            filas,
+            f"Menu #{id_menu} actualizado correctamente.",
+            f"No se encontro el menu #{id_menu}.",
+        )
+    except ValueError:
+        flash("Identificadores invalidos al actualizar el menu.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("catalogos"))
+
+
+@app.route("/catalogos/menu/eliminar", methods=["POST"])
+def menu_eliminar():
+    rol = rol_actual()
+    try:
+        id_menu = int(request.form.get("id_menu", "0"))
+        filas = catalogo_dao.eliminar_menu(id_menu=id_menu, rol=rol)
+        _flash_resultado_dml(
+            filas,
+            f"Menu #{id_menu} eliminado correctamente.",
+            f"No se encontro el menu #{id_menu}.",
+        )
+    except ValueError:
+        flash("Identificador de menu invalido.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("catalogos"))
+
+
+@app.route("/catalogos/categoria/crear", methods=["POST"])
+def categoria_crear():
+    rol = rol_actual()
+    nombre = request.form.get("nombre_categoria_plato", "").strip()
+    descripcion = request.form.get("descripcion_categoria_plato", "").strip()
+    if not nombre:
+        flash("El nombre de la categoria es obligatorio.", "error")
+        return redirect(url_for("catalogos"))
+    try:
+        filas = catalogo_dao.crear_categoria_plato(
+            nombre_categoria_plato=nombre,
+            descripcion_categoria_plato=descripcion,
+            rol=rol,
+        )
+        _flash_resultado_dml(
+            filas, f"Categoria '{nombre}' creada correctamente.", "No se creo la categoria."
+        )
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("catalogos"))
+
+
+@app.route("/catalogos/categoria/actualizar", methods=["POST"])
+def categoria_actualizar():
+    rol = rol_actual()
+    nombre = request.form.get("nombre_categoria_plato", "").strip()
+    descripcion = request.form.get("descripcion_categoria_plato", "").strip()
+    if not nombre:
+        flash("El nombre de la categoria no puede quedar vacio.", "error")
+        return redirect(url_for("catalogos"))
+    try:
+        id_cat = int(request.form.get("id_categoria_plato", "0"))
+        filas = catalogo_dao.actualizar_categoria_plato(
+            id_categoria_plato=id_cat,
+            nombre_categoria_plato=nombre,
+            descripcion_categoria_plato=descripcion,
+            rol=rol,
+        )
+        _flash_resultado_dml(
+            filas,
+            f"Categoria #{id_cat} actualizada correctamente.",
+            f"No se encontro la categoria #{id_cat}.",
+        )
+    except ValueError:
+        flash("Identificador de categoria invalido.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("catalogos"))
+
+
+@app.route("/catalogos/categoria/eliminar", methods=["POST"])
+def categoria_eliminar():
+    rol = rol_actual()
+    try:
+        id_cat = int(request.form.get("id_categoria_plato", "0"))
+        filas = catalogo_dao.eliminar_categoria_plato(id_categoria_plato=id_cat, rol=rol)
+        _flash_resultado_dml(
+            filas,
+            f"Categoria #{id_cat} eliminada correctamente.",
+            f"No se encontro la categoria #{id_cat}.",
+        )
+    except ValueError:
+        flash("Identificador de categoria invalido.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("catalogos"))
+
+
+# ------------------------------------------------------------------
+# Gestion de Mesas (CRUD completo)
+# ------------------------------------------------------------------
+@app.route("/mesas", methods=["GET"])
+def mesas():
+    rol = rol_actual()
+    error_bd = None
+    error_permiso = None
+    lista_mesas = []
+    estados_mesa = []
+
+    try:
+        lista_mesas = mesa_dao.listar_mesas(rol=rol)
+        estados_mesa = mesa_dao.listar_estados_mesa(rol=rol)
+    except ErrorPermisoBD as exc:
+        error_permiso = exc.mensaje
+    except (ErrorConexionBD, ErrorNegocioBD) as exc:
+        error_bd = str(exc)
+
+    return render_template(
+        "mesas.html",
+        mesas=lista_mesas,
+        estados_mesa=estados_mesa,
+        error_bd=error_bd,
+        error_permiso=error_permiso,
+    )
+
+
+@app.route("/mesas/crear", methods=["POST"])
+def mesas_crear():
+    rol = rol_actual()
+    try:
+        numero_mesa = int(request.form.get("numero_mesa", "0"))
+        capacidad_mesa = int(request.form.get("capacidad_mesa", "0"))
+        id_estado_mesa = int(request.form.get("id_estado_mesa", "1"))
+        filas = mesa_dao.crear_mesa(
+            numero_mesa=numero_mesa,
+            capacidad_mesa=capacidad_mesa,
+            id_estado_mesa=id_estado_mesa,
+            rol=rol,
+        )
+        _flash_resultado_dml(
+            filas, f"Mesa #{numero_mesa} agregada correctamente.", "No se registro la mesa."
+        )
+    except ValueError:
+        flash("Numero de mesa, capacidad y estado deben ser enteros validos.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("mesas"))
+
+
+@app.route("/mesas/actualizar", methods=["POST"])
+def mesas_actualizar():
+    rol = rol_actual()
+    try:
+        id_mesa = int(request.form.get("id_mesa", "0"))
+        numero_mesa = int(request.form.get("numero_mesa", "0"))
+        capacidad_mesa = int(request.form.get("capacidad_mesa", "0"))
+        id_estado_mesa = int(request.form.get("id_estado_mesa", "1"))
+        filas = mesa_dao.actualizar_mesa(
+            id_mesa=id_mesa,
+            numero_mesa=numero_mesa,
+            capacidad_mesa=capacidad_mesa,
+            id_estado_mesa=id_estado_mesa,
+            rol=rol,
+        )
+        _flash_resultado_dml(
+            filas,
+            f"Mesa {numero_mesa} actualizada correctamente.",
+            f"No se encontro la mesa #{id_mesa}.",
+        )
+    except ValueError:
+        flash("Datos numericos invalidos al actualizar la mesa.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("mesas"))
+
+
+@app.route("/mesas/eliminar", methods=["POST"])
+def mesas_eliminar():
+    rol = rol_actual()
+    try:
+        id_mesa = int(request.form.get("id_mesa", "0"))
+        filas = mesa_dao.eliminar_mesa(id_mesa=id_mesa, rol=rol)
+        _flash_resultado_dml(
+            filas,
+            f"Mesa #{id_mesa} eliminada correctamente.",
+            f"No se encontro la mesa #{id_mesa}.",
+        )
+    except ValueError:
+        flash("Identificador de mesa invalido.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("mesas"))
+
+
+# ------------------------------------------------------------------
+# Gestion de Inventario (Ingredientes + Movimientos atomicos)
+# ------------------------------------------------------------------
+@app.route("/inventario", methods=["GET"])
+def inventario():
+    rol = rol_actual()
+    error_bd = None
+    error_permiso = None
+    ingredientes = []
+    movimientos = []
+
+    try:
+        ingredientes = inventario_dao.listar_ingredientes(rol=rol)
+        movimientos = inventario_dao.listar_movimientos_recientes(limite=20, rol=rol)
+    except ErrorPermisoBD as exc:
+        error_permiso = exc.mensaje
+    except (ErrorConexionBD, ErrorNegocioBD) as exc:
+        error_bd = str(exc)
+
+    return render_template(
+        "inventario.html",
+        ingredientes=ingredientes,
+        movimientos=movimientos,
+        unidades=inventario_dao.UNIDADES_VALIDAS,
+        error_bd=error_bd,
+        error_permiso=error_permiso,
+    )
+
+
+@app.route("/inventario/ingrediente/crear", methods=["POST"])
+def ingrediente_crear():
+    rol = rol_actual()
+    nombre = request.form.get("nombre_ingrediente", "").strip()
+    unidad = request.form.get("unidad_medida", "g").strip()
+    ubicacion = request.form.get("ubicacion", "").strip()
+
+    if not nombre:
+        flash("El nombre del ingrediente es obligatorio.", "error")
+        return redirect(url_for("inventario"))
+
+    try:
+        stock_inicial = Decimal(request.form.get("stock_inicial", "0").strip() or "0")
+        stock_minimo = Decimal(request.form.get("stock_minimo", "0").strip() or "0")
+        precio_adicional = Decimal(request.form.get("precio_adicional", "0").strip() or "0")
+        filas = inventario_dao.crear_ingrediente(
+            nombre_ingrediente=nombre,
+            unidad_medida=unidad,
+            stock_inicial=stock_inicial,
+            stock_minimo=stock_minimo,
+            precio_adicional=precio_adicional,
+            ubicacion=ubicacion,
+            rol=rol,
+        )
+        _flash_resultado_dml(
+            filas,
+            f"Ingrediente '{nombre}' agregado al inventario.",
+            "No se pudo registrar el ingrediente.",
+        )
+    except InvalidOperation:
+        flash("Stock inicial, minimo y precio adicional deben ser numeros validos.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("inventario"))
+
+
+@app.route("/inventario/ingrediente/actualizar", methods=["POST"])
+def ingrediente_actualizar():
+    rol = rol_actual()
+    nombre = request.form.get("nombre_ingrediente", "").strip()
+    unidad = request.form.get("unidad_medida", "g").strip()
+    ubicacion = request.form.get("ubicacion", "").strip()
+
+    if not nombre:
+        flash("El nombre del ingrediente no puede quedar vacio.", "error")
+        return redirect(url_for("inventario"))
+
+    try:
+        id_ing = int(request.form.get("id_ingrediente", "0"))
+        stock_minimo = Decimal(request.form.get("stock_minimo", "0").strip() or "0")
+        precio_adicional = Decimal(request.form.get("precio_adicional", "0").strip() or "0")
+        filas = inventario_dao.actualizar_ingrediente(
+            id_ingrediente=id_ing,
+            nombre_ingrediente=nombre,
+            unidad_medida=unidad,
+            stock_minimo=stock_minimo,
+            precio_adicional=precio_adicional,
+            ubicacion=ubicacion,
+            rol=rol,
+        )
+        _flash_resultado_dml(
+            filas,
+            f"Ingrediente #{id_ing} actualizado correctamente.",
+            f"No se encontro el ingrediente #{id_ing}.",
+        )
+    except (InvalidOperation, ValueError):
+        flash("Datos numericos invalidos al actualizar el ingrediente.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("inventario"))
+
+
+@app.route("/inventario/ingrediente/eliminar", methods=["POST"])
+def ingrediente_eliminar():
+    rol = rol_actual()
+    try:
+        id_ing = int(request.form.get("id_ingrediente", "0"))
+        filas = inventario_dao.eliminar_ingrediente(id_ingrediente=id_ing, rol=rol)
+        _flash_resultado_dml(
+            filas,
+            f"Ingrediente #{id_ing} eliminado del inventario.",
+            f"No se encontro el ingrediente #{id_ing}.",
+        )
+    except ValueError:
+        flash("Identificador de ingrediente invalido.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("inventario"))
+
+
+@app.route("/inventario/movimiento", methods=["POST"])
+def inventario_movimiento():
+    rol = rol_actual()
+    tipo = request.form.get("tipo_movimiento", "ENTRADA_COMPRA").strip()
+    try:
+        id_ing = int(request.form.get("id_ingrediente", "0"))
+        cantidad = Decimal(request.form.get("cantidad", "0").strip())
+        res = inventario_dao.registrar_movimiento_stock(
+            id_ingrediente=id_ing,
+            tipo_movimiento=tipo,
+            cantidad=cantidad,
+            rol=rol,
+        )
+        signo = "+" if res["delta"] > 0 else ""
+        flash(
+            f"Movimiento aplicado en '{res['nombre_ingrediente']}': {signo}{res['delta']} "
+            f"{res['unidad_medida']} (stock: {res['stock_anterior']} -> {res['nuevo_stock']}).",
+            "success",
+        )
+    except (InvalidOperation, ValueError):
+        flash("Ingrediente y cantidad deben ser valores numericos validos.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("inventario"))
+
+
+# ------------------------------------------------------------------
+# Gestion de Facturas (Lectura, Creacion y Actualizacion; sin DELETE)
+# ------------------------------------------------------------------
+@app.route("/facturas", methods=["GET"])
+def facturas():
+    rol = rol_actual()
+    error_bd = None
+    error_permiso = None
+    lista_facturas = []
+    pedidos = []
+    numero_sugerido = "FAC-001-0001"
+
+    try:
+        lista_facturas = factura_dao.listar_facturas(rol=rol)
+        pedidos = factura_dao.listar_pedidos_facturacion(rol=rol)
+        numero_sugerido = factura_dao.sugerir_numero_factura(rol=rol)
+    except ErrorPermisoBD as exc:
+        error_permiso = exc.mensaje
+    except (ErrorConexionBD, ErrorNegocioBD) as exc:
+        error_bd = str(exc)
+
+    return render_template(
+        "facturas.html",
+        facturas=lista_facturas,
+        pedidos=pedidos,
+        metodos_pago=factura_dao.METODOS_PAGO,
+        numero_sugerido=numero_sugerido,
+        error_bd=error_bd,
+        error_permiso=error_permiso,
+    )
+
+
+@app.route("/facturas/crear", methods=["POST"])
+def facturas_crear():
+    rol = rol_actual()
+    numero_factura = request.form.get("numero_factura", "").strip()
+    metodo_pago = request.form.get("metodo_pago", "Efectivo").strip()
+    marcar_pagado = request.form.get("marcar_pedido_pagado") == "on"
+
+    if not numero_factura or not metodo_pago:
+        flash("El numero de factura y el metodo de pago son obligatorios.", "error")
+        return redirect(url_for("facturas"))
+
+    try:
+        id_pedido = int(request.form.get("id_pedido", "0"))
+        monto_total = Decimal(request.form.get("monto_total", "0").strip())
+        filas = factura_dao.crear_factura(
+            numero_factura=numero_factura,
+            id_pedido=id_pedido,
+            monto_total=monto_total,
+            metodo_pago=metodo_pago,
+            marcar_pedido_pagado=marcar_pagado,
+            rol=rol,
+        )
+        _flash_resultado_dml(
+            filas,
+            f"Factura {numero_factura} emitida para el pedido #{id_pedido}.",
+            "No se pudo emitir la factura.",
+        )
+    except (InvalidOperation, ValueError):
+        flash("El pedido y el monto total deben ser valores numericos validos.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("facturas"))
+
+
+@app.route("/facturas/actualizar", methods=["POST"])
+def facturas_actualizar():
+    rol = rol_actual()
+    numero_factura = request.form.get("numero_factura", "").strip()
+    metodo_pago = request.form.get("metodo_pago", "Efectivo").strip()
+
+    if not numero_factura or not metodo_pago:
+        flash("Numero de factura y metodo de pago son obligatorios.", "error")
+        return redirect(url_for("facturas"))
+
+    try:
+        id_pedido = int(request.form.get("id_pedido", "0"))
+        monto_total = Decimal(request.form.get("monto_total", "0").strip())
+        filas = factura_dao.actualizar_factura(
+            numero_factura=numero_factura,
+            id_pedido=id_pedido,
+            monto_total=monto_total,
+            metodo_pago=metodo_pago,
+            rol=rol,
+        )
+        _flash_resultado_dml(
+            filas,
+            f"Factura {numero_factura} actualizada correctamente.",
+            f"No se encontro la factura {numero_factura}.",
+        )
+    except (InvalidOperation, ValueError):
+        flash("El pedido y el monto total deben ser valores numericos validos.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("facturas"))
 
 
 # ------------------------------------------------------------------

@@ -57,12 +57,13 @@ def pedidos_en_cola(rol: str = "operacion") -> list[dict]:
                ep.nombre_estado_pedido,
                (SELECT COUNT(*)
                 FROM Pedido q
-                WHERE q.id_estado_pedido IN (1, 2)
+                JOIN EstadoPedido eq ON eq.id_estado_pedido = q.id_estado_pedido
+                WHERE eq.nombre_estado_pedido IN ('Pendiente', 'En preparación')
                   AND q.fecha_creacion < p.fecha_creacion) AS pedidos_por_delante
         FROM Pedido p
         JOIN Mesa m          ON m.id_mesa = p.id_mesa
         JOIN EstadoPedido ep ON ep.id_estado_pedido = p.id_estado_pedido
-        WHERE p.id_estado_pedido IN (1, 2)
+        WHERE ep.nombre_estado_pedido IN ('Pendiente', 'En preparación')
         ORDER BY p.fecha_creacion ASC, p.id_pedido ASC
     """
     try:

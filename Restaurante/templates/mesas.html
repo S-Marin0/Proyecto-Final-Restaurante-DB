@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Gestion de Mesas{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Gestion de Mesas del Salon</h2>
+  <p>Agregue nuevas mesas, ajuste su numero, capacidad o estado actual y retire mesas sin historial.</p>
+</div>
+
+{% if error_permiso %}
+  <div class="alert alert-permiso">
+    <strong>Acceso restringido por la base de datos:</strong><br>
+    {{ error_permiso }}<br>
+    <span style="font-size:0.86rem;">Cambie al perfil <strong>Operacion</strong> en la barra superior para administrar las mesas.</span>
+  </div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% else %}
+  <div class="card">
+    <h2>Agregar nueva mesa</h2>
+    <form method="post" action="{{ url_for('mesas_crear') }}">
+      <div class="form-row">
+        <div class="field" style="max-width:170px;">
+          <label for="numero_mesa">Numero de mesa *</label>
+          <input type="number" id="numero_mesa" name="numero_mesa" min="1" required placeholder="Ej. 9">
+        </div>
+        <div class="field" style="max-width:190px;">
+          <label for="capacidad_mesa">Capacidad (personas) *</label>
+          <input type="number" id="capacidad_mesa" name="capacidad_mesa" min="1" value="4" required>
+        </div>
+        <div class="field" style="max-width:240px;">
+          <label for="id_estado_mesa">Estado inicial</label>
+          <select id="id_estado_mesa" name="id_estado_mesa">
+            {% for e in estados_mesa %}
+              <option value="{{ e.id }}">{{ e.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <button type="submit" class="btn btn-success">Agregar mesa</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Mesas registradas ({{ mesas | length }})</h2>
+    <p class="muted">Las mesas que ya tienen pedidos o reservas registradas no pueden eliminarse (<code>ON DELETE RESTRICT</code>).</p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Numero, capacidad y estado</th>
+          <th>Historial</th>
+          <th>Retirar</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in mesas %}
+          <tr>
+            <td><strong>#{{ m.id_mesa }}</strong></td>
+            <td>
+              <form method="post" action="{{ url_for('mesas_actualizar') }}" class="form-row" style="gap:8px;">
+                <input type="hidden" name="id_mesa" value="{{ m.id_mesa }}">
+                <input type="number" name="numero_mesa" value="{{ m.numero_mesa }}" required style="width:95px;" title="Numero de mesa">
+                <input type="number" name="capacidad_mesa" value="{{ m.capacidad_mesa }}" required style="width:95px;" title="Capacidad">
+                <select name="id_estado_mesa" style="width:175px;">
+                  {% for e in estados_mesa %}
+                    <option value="{{ e.id }}" {% if e.id == m.id_estado_mesa %}selected{% endif %}>{{ e.nombre }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm">Guardar</button>
+              </form>
+            </td>
+            <td class="muted">
+              {{ m.total_pedidos }} ped. · {{ m.total_reservas }} res.
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('mesas_eliminar') }}" data-num="{{ m.numero_mesa }}" onsubmit="return confirm('¿Seguro que desea eliminar la Mesa ' + this.dataset.num + '?');">
+                <input type="hidden" name="id_mesa" value="{{ m.id_mesa }}">
+                <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

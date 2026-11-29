@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Facturacion{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Gestion de Facturas</h2>
+  <p>Emita nuevas facturas o actualice datos de facturacion. Por regla de auditoria, las facturas no se pueden eliminar.</p>
+</div>
+
+{% if error_permiso %}
+  <div class="alert alert-permiso">
+    <strong>Acceso restringido por la base de datos:</strong><br>
+    {{ error_permiso }}<br>
+    <span style="font-size:0.86rem;">Cambie al perfil <strong>Operacion</strong> en la barra superior para gestionar facturas.</span>
+  </div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% else %}
+  <div class="card">
+    <h2>Emitir nueva factura</h2>
+    <p class="muted">Seleccione el pedido a facturar. Puede ajustar el monto y elegir si el pedido queda marcado automaticamente como <strong>Pagado</strong>.</p>
+    <form method="post" action="{{ url_for('facturas_crear') }}">
+      <div class="form-row">
+        <div class="field" style="max-width:190px;">
+          <label for="numero_factura">Numero de factura *</label>
+          <input type="text" id="numero_factura" name="numero_factura" value="{{ numero_sugerido }}" required>
+        </div>
+        <div class="field" style="flex:2;">
+          <label for="id_pedido_crear">Pedido *</label>
+          <select id="id_pedido_crear" name="id_pedido" required onchange="actualizarMontoSugerido(this)">
+            {% for p in pedidos %}
+              <option value="{{ p.id_pedido }}" data-total="{{ p.total_pedido }}">
+                Pedido #{{ p.id_pedido }} · Mesa {{ p.numero_mesa }} · {{ p.nombre_cliente }} · {{ p.nombre_estado_pedido }} · {{ p.total_pedido | moneda }} ({{ p.facturas_emitidas }} fac.)
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field" style="max-width:165px;">
+          <label for="monto_total_crear">Monto total (COP) *</label>
+          <input type="number" step="any" id="monto_total_crear" name="monto_total" value="{{ pedidos[0].total_pedido if pedidos else 0 }}" required>
+        </div>
+        <div class="field" style="max-width:165px;">
+          <label for="metodo_pago_crear">Metodo de pago</label>
+          <select id="metodo_pago_crear" name="metodo_pago">
+            {% for mp in metodos_pago %}
+              <option value="{{ mp }}">{{ mp }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row" style="margin-top:12px; justify-content:space-between;">
+        <label style="display:flex; align-items:center; gap:7px; font-weight:500;">
+          <input type="checkbox" name="marcar_pedido_pagado" checked> Marcar el pedido como <strong>Pagado</strong> al emitir la factura
+        </label>
+        <button type="submit" class="btn btn-success">Emitir factura</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Facturas emitidas ({{ facturas | length }})</h2>
+    <p class="muted">Puede actualizar pedido asociado, monto cobrado o metodo de pago. La eliminacion esta bloqueada por permisos en PostgreSQL.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Factura</th>
+          <th>Fecha emision</th>
+          <th>Cliente / Mesa</th>
+          <th>Total pedido</th>
+          <th>Editar factura</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in facturas %}
+          <tr>
+            <td><strong>{{ f.numero_factura }}</strong></td>
+            <td>{{ f.fecha_emision }}</td>
+            <td>{{ f.nombre_cliente }}<br><small class="muted">Mesa {{ f.numero_mesa }} · {{ f.nombre_estado_pedido }}</small></td>
+            <td>{{ f.total_calculado_pedido | moneda }}</td>
+            <td>
+              <form method="post" action="{{ url_for('facturas_actualizar') }}" class="form-row" style="gap:6px;">
+                <input type="hidden" name="numero_factura" value="{{ f.numero_factura }}">
+                <input type="number" name="id_pedido" value="{{ f.id_pedido }}" required style="width:85px;" title="ID Pedido">
+                <input type="number" step="any" name="monto_total" value="{{ f.monto_total }}" required style="width:120px;" title="Monto total">
+                <select name="metodo_pago" style="width:140px;">
+                  {% for mp in metodos_pago %}
+                    <option value="{{ mp }}" {% if mp == f.metodo_pago %}selected{% endif %}>{{ mp }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm">Guardar</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    function actualizarMontoSugerido(selectEl) {
+      var opt = selectEl.options[selectEl.selectedIndex];
+      if (opt && opt.dataset && opt.dataset.total !== undefined) {
+        document.getElementById("monto_total_crear").value = opt.dataset.total;
+      }
+    }
+  </script>
+{% endif %}
+{% endblock %}

@@ -117,18 +117,26 @@ def crear_plato(
 def actualizar_plato(
     id_plato: int,
     nombre_plato: str,
+    descripcion_plato: str,
     precio_base: Decimal,
     tiempo_preparacion_min: int,
+    es_personalizable: bool,
+    id_categoria_plato: int,
     id_estado_plato: int,
+    id_menu: int,
     rol: str = "operacion",
 ) -> int:
     """Actualiza datos de un plato existente y devuelve cuantas filas se afectaron."""
     sql = """
         UPDATE Plato
         SET nombre_plato = ?,
+            descripcion_plato = ?,
             precio_base = ?,
             tiempo_preparacion_min = ?,
-            id_estado_plato = ?
+            es_personalizable = ?,
+            id_categoria_plato = ?,
+            id_estado_plato = ?,
+            id_menu = ?
         WHERE id_plato = ?
     """
     try:
@@ -137,9 +145,13 @@ def actualizar_plato(
                 sql,
                 (
                     nombre_plato.strip(),
+                    descripcion_plato.strip() or None,
                     precio_base,
                     tiempo_preparacion_min,
+                    es_personalizable,
+                    id_categoria_plato,
                     id_estado_plato,
+                    id_menu,
                     id_plato,
                 ),
             )

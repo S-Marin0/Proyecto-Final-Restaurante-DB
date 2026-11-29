@@ -488,9 +488,13 @@
       <a href="{{ url_for('reportes') }}" class="{% if endpoint_actual == 'reportes' %}active{% endif %}">Reportes</a>
       <a href="{{ url_for('vistas') }}" class="{% if endpoint_actual == 'vistas' %}active{% endif %}">Pedidos y Clientes</a>
       <span class="nav-sep"></span>
-      <a href="{{ url_for('detalle') }}" class="{% if endpoint_actual == 'detalle' %}active{% endif %}">Mesas y Consumo</a>
-      <a href="{{ url_for('alertas') }}" class="{% if endpoint_actual == 'alertas' %}active{% endif %}">Alertas Cocina</a>
-      <a href="{{ url_for('platos') }}" class="{% if endpoint_actual == 'platos' %}active{% endif %}">Administrar Carta</a>
+      <a href="{{ url_for('detalle') }}" class="{% if endpoint_actual == 'detalle' %}active{% endif %}">Consumo</a>
+      <a href="{{ url_for('alertas') }}" class="{% if endpoint_actual == 'alertas' %}active{% endif %}">Alertas</a>
+      <a href="{{ url_for('platos') }}" class="{% if endpoint_actual == 'platos' %}active{% endif %}">Platos</a>
+      <a href="{{ url_for('catalogos') }}" class="{% if endpoint_actual == 'catalogos' %}active{% endif %}">Menus y Categorias</a>
+      <a href="{{ url_for('mesas') }}" class="{% if endpoint_actual == 'mesas' %}active{% endif %}">Mesas</a>
+      <a href="{{ url_for('inventario') }}" class="{% if endpoint_actual == 'inventario' %}active{% endif %}">Inventario</a>
+      <a href="{{ url_for('facturas') }}" class="{% if endpoint_actual == 'facturas' %}active{% endif %}">Facturas</a>
       <a href="{{ url_for('reservas') }}" class="{% if endpoint_actual == 'reservas' %}active{% endif %}">Reservas</a>
     {% endif %}
 

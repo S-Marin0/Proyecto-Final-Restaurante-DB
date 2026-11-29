@@ -26,11 +26,12 @@ def consumo_ingredientes_pagados(unidad: str = "g", rol: str = "operacion") -> l
                i.stock_actual,
                i.stock_minimo
         FROM MovimientoInventario m
-        JOIN DetallePedido d ON d.id_detalle     = m.id_detalle
-        JOIN Pedido       pe ON pe.id_pedido     = d.id_pedido
-        JOIN Ingrediente  i  ON i.id_ingrediente = m.id_ingrediente
+        JOIN DetallePedido d ON d.id_detalle        = m.id_detalle
+        JOIN Pedido       pe ON pe.id_pedido        = d.id_pedido
+        JOIN EstadoPedido ep ON ep.id_estado_pedido = pe.id_estado_pedido
+        JOIN Ingrediente  i  ON i.id_ingrediente    = m.id_ingrediente
         WHERE m.tipo_movimiento = 'SALIDA_VENTA'
-          AND pe.id_estado_pedido = 5
+          AND ep.nombre_estado_pedido = 'Pagado'
           AND i.unidad_medida = ?
         GROUP BY i.id_ingrediente, i.nombre_ingrediente, i.unidad_medida,
                  i.stock_actual, i.stock_minimo
