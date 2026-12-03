@@ -107,6 +107,15 @@
       transition: all 0.15s ease;
     }
     .role-btn:hover { background: rgba(255, 255, 255, 0.12); }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: grayscale(40%);
+    }
+    .btn:disabled:hover { background: var(--terracotta); }
+    .btn-success:disabled:hover { background: var(--olive); }
+
     .role-btn.active-consulta {
       background: #2563eb;
       color: #fff;

@@ -26,38 +26,52 @@
     </form>
   </div>
 
-  <div class="card">
-    <h2>Nuevo pedido</h2>
-    <form method="post" action="{{ url_for('pedidos_crear') }}">
-      <div class="form-row">
-        <div class="field">
-          <label for="id_mesa">Mesa *</label>
-          <select id="id_mesa" name="id_mesa" required>
-            {% for m in datos.mesas %}
-              <option value="{{ m.id }}">Mesa {{ m.numero }} ({{ m.capacidad }} pers.) · {{ m.estado }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="field">
-          <label for="cedula_cliente">Cliente *</label>
-          <select id="cedula_cliente" name="cedula_cliente" required>
-            {% for c in datos.clientes %}
-              <option value="{{ c.cedula }}">{{ c.nombre }} ({{ c.cedula }})</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="field">
-          <label for="cedula_empleado">Atiende *</label>
-          <select id="cedula_empleado" name="cedula_empleado" required>
-            {% for e in datos.empleados %}
-              <option value="{{ e.cedula }}">{{ e.nombre }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div><button type="submit" class="btn btn-success">Crear pedido</button></div>
+ {% set mesas_libres = datos.mesas | rejectattr('estado', 'in', ['Ocupada', 'Fuera de servicio', 'Reservada', 'En limpieza']) | list %}
+
+<div class="card">
+  <h2>Nuevo pedido</h2>
+
+  {% if not mesas_libres %}
+    <div class="alert alert-error">
+      <strong>No se pueden crear pedidos:</strong> todas las mesas estan ocupadas.
+    </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('pedidos_crear') }}">
+    <div class="form-row">
+      <div class="field">
+        <label for="id_mesa">Mesa *</label>
+        <select id="id_mesa" name="id_mesa" required>
+          {% for m in datos.mesas %}
+            <option value="{{ m.id }}">Mesa {{ m.numero }} ({{ m.capacidad }} pers.) · {{ m.estado }}</option>
+          {% endfor %}
+        </select>
       </div>
-    </form>
-  </div>
+      <div class="field">
+        <label for="cedula_cliente">Cliente *</label>
+        <select id="cedula_cliente" name="cedula_cliente" required>
+          {% for c in datos.clientes %}
+            <option value="{{ c.cedula }}">{{ c.nombre }} ({{ c.cedula }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="cedula_empleado">Atiende *</label>
+        <select id="cedula_empleado" name="cedula_empleado" required>
+          {% for e in datos.empleados %}
+            <option value="{{ e.cedula }}">{{ e.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-success"
+                {% if not mesas_libres %}disabled title="No hay mesas disponibles"{% endif %}>
+          Crear pedido
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
 
   <div class="card">
     <h2>Ultimos pedidos</h2>
