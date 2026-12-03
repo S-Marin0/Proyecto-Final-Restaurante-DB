@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Mis reservas{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Mis reservas</h2>
+  <p>
+    Consulte sus reservas con su numero de cedula. Esta pantalla solo lee la vista
+    <code>v_reserva_publica</code> (sin telefono, correo ni datos de otros clientes).
+  </p>
+</div>
+
+<div class="card">
+  <form method="get" action="{{ url_for('mis_reservas') }}">
+    <div class="form-row">
+      <div class="field" style="max-width:320px;">
+        <label for="cedula">Cedula del cliente</label>
+        <input type="text" id="cedula" name="cedula" value="{{ cedula }}" required placeholder="Ej. CLI-001">
+      </div>
+      <div><button type="submit" class="btn">Ver mis reservas</button></div>
+    </div>
+  </form>
+</div>
+
+{% if error_permiso %}
+  <div class="alert alert-permiso"><strong>Acceso restringido por la base de datos:</strong><br>{{ error_permiso }}</div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% elif reservas is not none %}
+  <div class="card">
+    <h2>Reservas de {{ cedula }} ({{ reservas | length }})</h2>
+    {% if reservas %}
+      <table>
+        <thead><tr><th>#</th><th>Fecha y hora</th><th>Hasta</th><th>Personas</th><th>Mesa</th><th>Tipo</th><th>Estado</th></tr></thead>
+        <tbody>
+          {% for r in reservas %}
+            <tr>
+              <td>#{{ r.id_reserva }}</td>
+              <td>{{ r.fecha_hora_inicio.strftime('%d/%m/%Y %H:%M') }}</td>
+              <td>{{ r.fecha_hora_fin.strftime('%H:%M') }}</td>
+              <td>{{ r.cantidad_personas }}</td>
+              <td>{{ r.numero_mesa }}</td>
+              <td>{{ r.nombre_tipo }}</td>
+              <td><span class="badge {% if r.nombre_estado_reserva == 'Cancelada' %}badge-red{% elif r.nombre_estado_reserva == 'Pendiente' %}badge-warn{% else %}badge-green{% endif %}">{{ r.nombre_estado_reserva }}</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No hay reservas registradas con esa cedula.</p>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

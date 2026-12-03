@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if rol_activo == 'consulta' %}Bienvenido{% else %}Panel de Administracion{% endif %}{% endblock %}
+{% block title %}{% if rol_activo == 'consulta' %}Bienvenido{% else %}Panel · {{ etiqueta_rol }}{% endif %}{% endblock %}
 
 {% block content %}
 {% if not estado_bd.conectado %}
@@ -24,7 +24,8 @@
     </div>
     <div class="hero-actions">
       <a href="{{ url_for('busqueda') }}" class="btn">Ver toda la carta</a>
-      <a href="{{ url_for('vistas') }}" class="btn btn-ghost">Estado de pedidos</a>
+      <a href="{{ url_for('mis_reservas') }}" class="btn btn-ghost">Mis reservas</a>
+      <a href="{{ url_for('reservar') }}" class="btn">Reservar</a>
     </div>
   </section>
 
@@ -70,6 +71,47 @@
             </div>
           </div>
         {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+{% elif rol_activo in ('mesero', 'chef') %}
+  {# ================================================================= #}
+  {# PANEL DE PERSONAL: MESERO (rol_mesero) Y CHEF (rol_chef)          #}
+  {# ================================================================= #}
+  <section class="hero">
+    <div>
+      {% if rol_activo == 'mesero' %}
+        <h2>Panel del Mesero · Restaurante La Mesa</h2>
+        <p>Atienda mesas y reservas, consulte pedidos y clientes, y cobre las cuentas. No tiene acceso al inventario ni a la administracion de la carta.</p>
+      {% else %}
+        <h2>Panel de Cocina · Restaurante La Mesa</h2>
+        <p>Vea los pedidos por preparar y avancelos de estado; al empezar a preparar, el inventario se descuenta solo. No ve clientes, precios ni facturas.</p>
+      {% endif %}
+    </div>
+    <div class="hero-actions">
+      {% if rol_activo == 'mesero' %}
+        <a href="{{ url_for('reservas') }}" class="btn btn-success">Reservas</a>
+        <a href="{{ url_for('facturas') }}" class="btn">Cobrar</a>
+        <a href="{{ url_for('mesas') }}" class="btn btn-ghost">Mesas</a>
+      {% else %}
+        <a href="{{ url_for('cocina') }}" class="btn btn-success">Cola de cocina</a>
+        <a href="{{ url_for('inventario') }}" class="btn">Inventario</a>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if resumen %}
+    <div class="grid-4">
+      <div class="stat-card">
+        <div class="stat-label">Pedidos registrados</div>
+        <div class="stat-value">{{ resumen.total_pedidos }}</div>
+        <div class="stat-sub">{{ resumen.pedidos_pagados }} cerrados y pagados</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Comandas en cola</div>
+        <div class="stat-value">{{ resumen.pedidos_en_curso }}</div>
+        <div class="stat-sub">Pendientes o en preparacion</div>
       </div>
     </div>
   {% endif %}

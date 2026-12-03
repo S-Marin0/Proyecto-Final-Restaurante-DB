@@ -11,7 +11,7 @@
   <div class="alert alert-permiso">
     <strong>Acceso restringido por la base de datos:</strong><br>
     {{ error_permiso }}<br>
-    <span style="font-size:0.86rem;">Cambie al perfil <strong>Operacion</strong> en la barra superior para gestionar las reservas del restaurante.</span>
+    <span style="font-size:0.86rem;">Cambie al perfil <strong>Administrador</strong> en la barra superior para gestionar las reservas del restaurante.</span>
   </div>
 {% elif error_bd %}
   <div class="alert alert-error">{{ error_bd }}</div>
@@ -71,8 +71,9 @@
   <div class="card">
     <h2>Agendar nueva reserva</h2>
     <p class="muted">
-      Al confirmar la reserva, el sistema valida la capacidad maxima de la mesa y que no se cruce con otras reservas activas,
-      registrando la reserva y actualizando el estado de la mesa en una sola operacion atomica.
+      Para una reserva de hoy, la mesa debe estar Disponible o Reservada. Para otra fecha no importa el estado actual de la mesa: solo cuentan la capacidad, el horario y que no se cruce con otra reserva.
+      El horario completo, incluida la duracion del evento, debe terminar a mas tardar a las 22:00. Tambien se valida el aforo y que no existan
+      reservas Pendientes o Confirmadas que se crucen. Todas estas reglas se verifican nuevamente en el servidor dentro de una transaccion.
     </p>
 
     <form method="post" action="{{ url_for('reservas') }}">
@@ -90,7 +91,7 @@
           <select id="id_mesa" name="id_mesa" required>
             {% for m in catalogos.mesas %}
               <option value="{{ m.id_mesa }}">
-                Mesa {{ m.numero_mesa }} · hasta {{ m.capacidad_mesa }} pers. ({{ m.nombre_estado_mesa }})
+                Mesa {{ m.numero_mesa }} · hasta {{ m.capacidad_mesa }} pers. ({{ m.nombre_estado_mesa }}){% if not m.reservable %} — Solo reservable para otra fecha (hoy no){% elif m.nombre_estado_mesa == 'Reservada' %} — Se verifica el horario solicitado{% endif %}
               </option>
             {% endfor %}
           </select>
@@ -110,7 +111,7 @@
       <div class="form-row" style="margin-top:12px;">
         <div class="field" style="max-width:260px;">
           <label for="fecha_hora_inicio">Fecha y hora de inicio</label>
-          <input type="datetime-local" id="fecha_hora_inicio" name="fecha_hora_inicio" value="2026-11-28T19:00" required>
+          <input type="datetime-local" id="fecha_hora_inicio" name="fecha_hora_inicio" value="" required>
         </div>
         <div class="field" style="max-width:190px;">
           <label for="cantidad_personas">Numero de personas</label>

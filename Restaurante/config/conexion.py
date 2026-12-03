@@ -4,9 +4,11 @@ Capa de conexion ODBC hacia PostgreSQL (Requisito 1 y Requisito 7).
 - Lee la configuracion desde variables de entorno o desde un archivo externo ".env"
   (nunca guarda cadenas de conexion ni contrasenas en el codigo fuente).
 - Se conecta mediante pyodbc usando el controlador ODBC de PostgreSQL (Unidad 6).
-- Soporta los dos usuarios fijos de la base:
-    * "consulta"  -> app_consulta  (miembro de rol_consulta: solo lectura de vistas)
-    * "operacion" -> app_operacion (miembro de rol_operacion: tablas operativas, sin DELETE en ventas)
+- Soporta los cuatro usuarios fijos de la base (uno por rol de la aplicacion):
+    * "consulta"  -> app_consulta  (Cliente: solo lectura de v_plato_publico y v_reserva_publica)
+    * "mesero"    -> app_mesero    (Mesero: pedidos, mesas, reservas y cobro; sin inventario)
+    * "chef"      -> app_chef      (Chef: cola de cocina, estado de pedidos e inventario; sin clientes ni facturas)
+    * "operacion" -> app_operacion (Administrador: tablas operativas, sin DELETE en ventas)
 - Garantiza el cierre explicito de cursores y conexiones en bloques finally.
 - Si la base esta caida, dormida o sin configurar, lanza ErrorConexionBD controlada
   para que la pagina web informe el problema sin romperse.
@@ -39,26 +41,37 @@ load_dotenv(_CARPETA_APP / ".env")
 load_dotenv(_CARPETA_APP.parent / ".env")
 
 
-ROLES_VALIDOS = ("consulta", "operacion")
+ROLES_VALIDOS = ("consulta", "mesero", "chef", "operacion")
+
+# Rol de la aplicacion -> (variable del usuario, usuario por defecto, variable de la clave)
+_CREDENCIALES = {
+    "consulta": ("DB_USER_CONSULTA", "app_consulta", "DB_PASS_CONSULTA"),
+    "mesero": ("DB_USER_MESERO", "app_mesero", "DB_PASS_MESERO"),
+    "chef": ("DB_USER_CHEF", "app_chef", "DB_PASS_CHEF"),
+    "operacion": ("DB_USER_OPERACION", "app_operacion", "DB_PASS_OPERACION"),
+}
 
 
 class ErrorConexionBD(Exception):
     """Error controlado cuando la base de datos esta caida, dormida o mal configurada."""
 
 
+def usuario_bd_de_rol(rol: str) -> str:
+    """Nombre del usuario de PostgreSQL que usa el rol (sin tocar la contrasena)."""
+    var_usuario, defecto, _ = _CREDENCIALES.get(rol, _CREDENCIALES["consulta"])
+    return os.getenv(var_usuario, defecto).strip()
+
+
 def _obtener_credenciales_rol(rol: str) -> tuple[str, str]:
     """Devuelve (usuario, contrasena) desde variables de entorno para el rol elegido."""
     if rol not in ROLES_VALIDOS:
-        raise ErrorConexionBD(f"Rol no reconocido: '{rol}'. Use 'consulta' u 'operacion'.")
+        raise ErrorConexionBD(
+            f"Rol no reconocido: '{rol}'. Use uno de: {', '.join(ROLES_VALIDOS)}."
+        )
 
-    if rol == "consulta":
-        usuario = os.getenv("DB_USER_CONSULTA", "app_consulta").strip()
-        clave = os.getenv("DB_PASS_CONSULTA", "").strip()
-        var_clave = "DB_PASS_CONSULTA"
-    else:
-        usuario = os.getenv("DB_USER_OPERACION", "app_operacion").strip()
-        clave = os.getenv("DB_PASS_OPERACION", "").strip()
-        var_clave = "DB_PASS_OPERACION"
+    var_usuario, defecto, var_clave = _CREDENCIALES[rol]
+    usuario = os.getenv(var_usuario, defecto).strip()
+    clave = os.getenv(var_clave, "").strip()
 
     if not clave:
         raise ErrorConexionBD(
@@ -95,13 +108,14 @@ def construir_cadena_odbc(rol: str = "consulta") -> str:
         f"PWD={clave};"
         f"SSLMode={sslmode};"
         f"BoolsAsChar=0;"
+        f"UseServerSidePrepare=0;"
     )
 
 
 def abrir_conexion(rol: str = "consulta", autocommit: bool = True) -> pyodbc.Connection:
     """Abre una nueva conexion ODBC con el rol indicado y timeout controlado."""
     cadena = construir_cadena_odbc(rol)
-    timeout = int(os.getenv("DB_TIMEOUT", "6"))
+    timeout = int(os.getenv("DB_TIMEOUT", "30"))
 
     try:
         return pyodbc.connect(cadena, autocommit=autocommit, timeout=timeout)

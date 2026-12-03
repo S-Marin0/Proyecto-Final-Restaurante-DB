@@ -14,6 +14,8 @@ En pyodbc contra psqlODBC:
 Este modulo evita mostrar errores tecnicos crudos al usuario del negocio.
 """
 
+import re
+
 import pyodbc
 from config.conexion import ErrorConexionBD
 
@@ -60,6 +62,16 @@ def traducir_error_pg(exc: pyodbc.Error) -> Exception:
             sqlstate="42501",
         )
 
+    # 2b. Regla de negocio de un trigger (RAISE EXCEPTION, SQLSTATE P0001): el mensaje ya
+    #     esta escrito para el usuario (cruce de reservas, saldo de factura, stock insuficiente...).
+    if sqlstate == "P0001":
+        texto = str(exc.args[1]) if len(exc.args) >= 2 else str(exc)
+        if "ERROR:" in texto:
+            texto = texto.split("ERROR:", 1)[1]
+        texto = texto.split("\n")[0]                    # sin CONTEXT de PL/pgSQL
+        texto = re.sub(r"\s*\(\d+\)\s*$", "", texto)      # psqlODBC agrega el codigo "(7)" al final
+        return ErrorNegocioBD("REGLA_NEGOCIO", texto.strip().rstrip(";").strip(), sqlstate="P0001")
+
     # 3. Violacion de UNIQUE / PRIMARY KEY (Requisito 8)
     if sqlstate == "23505" or "duplicate key" in detalle:
         if "plato_nombre_plato_key" in detalle:
@@ -70,6 +82,8 @@ def traducir_error_pg(exc: pyodbc.Error) -> Exception:
             msg = "Ya existe un menu con ese mismo nombre."
         elif "categoriaplato_nombre_categoria_plato_key" in detalle:
             msg = "Ya existe una categoria con ese mismo nombre."
+        elif "cliente_pkey" in detalle:
+            msg = "Ya existe un cliente registrado con esa cedula."
         elif "factura_pkey" in detalle:
             msg = "Ya existe una factura registrada con ese mismo numero de factura."
         elif "uq_receta_plato_ingrediente" in detalle:

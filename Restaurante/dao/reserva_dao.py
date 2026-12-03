@@ -3,12 +3,17 @@ DAO transaccional de reservas + mesas y regla de negocio de la Seccion B.2 (Requ
 
 Cumple:
   - Regla que el esquema no alcanza a vigilar (Seccion B.2 del Avance 2):
-      1) cantidad_personas de una reserva <= capacidad_mesa de la mesa.
-      2) Dos reservas activas (no canceladas) de la misma mesa no pueden
+      1) Si la reserva es para HOY, la mesa debe estar Disponible o Reservada
+         (no Ocupada, Fuera de servicio ni En limpieza). Si es para un dia
+         posterior, el estado actual de la mesa no cuenta.
+      2) cantidad_personas de una reserva <= capacidad_mesa de la mesa.
+      3) La reserva y su duracion deben terminar a mas tardar a las 22:00.
+      4) Dos reservas Pendientes/Confirmadas de la misma mesa no pueden
          solaparse en el tiempo, usando duracion_horas de TipoReserva.
   - Transaccion que toca dos tablas (Reserva y Mesa) con autocommit=False:
       * Paso 1: INSERT INTO Reserva (...)
-      * Paso 2: UPDATE Mesa SET id_estado_mesa = ...
+      * Paso 2: UPDATE Mesa SET id_estado_mesa = ... (solo si la reserva es para hoy;
+        con forzar_fallo=True siempre se intenta, para mostrar el ROLLBACK)
       * COMMIT si ambos pasos salen bien; ROLLBACK si algo falla a la mitad.
   - Modo de demostracion "forzar_fallo=True": despues de insertar la reserva en el Paso 1,
     el Paso 2 intenta asignar un id_estado_mesa inexistente (9999), provocando una
@@ -16,25 +21,72 @@ Cumple:
     los conteos intactos (nada queda a medias).
 """
 
+from datetime import datetime, time, timedelta
+
 import pyodbc
 from config.conexion import obtener_cursor
 from dao.errores_pg import ErrorNegocioBD, traducir_error_pg
 
 
 ESTADO_MESA_INVALIDO_FALLO = 9999
+HORA_CIERRE_RESTAURANTE = time(22, 0)
+ESTADOS_MESA_RESERVABLES = {"disponible", "reservada"}
+ESTADOS_RESERVA_ACTIVOS = ("Pendiente", "Confirmada")
 
 
-def _obtener_id_estado(cur, tabla: str, col_id: str, col_nombre: str, nombre: str) -> int:
-    """Obtiene el id de un estado de catalogo por su nombre exacto."""
-    cur.execute(
-        f"SELECT {col_id} FROM {tabla} WHERE {col_nombre} = ?",
-        (nombre,),
+def _mesa_es_reservable(nombre_estado: str) -> bool:
+    """Solo admite mesas Disponibles o Reservadas (con horario libre)."""
+    return str(nombre_estado or "").strip().casefold() in ESTADOS_MESA_RESERVABLES
+
+
+def _validar_horario_servicio(fecha_hora_inicio: str, duracion_horas) -> tuple[datetime, datetime]:
+    """Valida que la reserva y su duracion completa quepan antes del cierre (22:00)."""
+    try:
+        inicio = datetime.fromisoformat(str(fecha_hora_inicio).strip().replace(" ", "T", 1))
+    except (TypeError, ValueError) as exc:
+        raise ErrorNegocioBD(
+            "REGLA_NEGOCIO",
+            "La fecha y hora de la reserva no tienen un formato valido. Seleccione nuevamente el horario.",
+        ) from exc
+
+    if inicio.tzinfo is not None:
+        raise ErrorNegocioBD(
+            "REGLA_NEGOCIO",
+            "La fecha de la reserva debe corresponder a la hora local del restaurante.",
+        )
+
+    fin = inicio + timedelta(hours=float(duracion_horas))
+
+    excede_cierre = (
+        inicio.time() >= HORA_CIERRE_RESTAURANTE
+        or fin.date() != inicio.date()
+        or fin.time() > HORA_CIERRE_RESTAURANTE
     )
+    if excede_cierre:
+        raise ErrorNegocioBD(
+            "REGLA_NEGOCIO",
+            f"El restaurante cierra a las {HORA_CIERRE_RESTAURANTE.strftime('%H:%M')}. "
+            f"La reserva debe comenzar antes del cierre y terminar a mas tardar a las "
+            f"{HORA_CIERRE_RESTAURANTE.strftime('%H:%M')}. "
+            f"Con una duracion de {duracion_horas} hora(s), el horario solicitado no es valido.",
+        )
+
+    return inicio, fin
+
+
+# Sentencias fijas (sin identificadores armados dinamicamente): solo el nombre viaja como parametro.
+_SQL_ID_ESTADO_RESERVA = "SELECT id_estado_reserva FROM EstadoReserva WHERE nombre_estado_reserva = ?"
+_SQL_ID_ESTADO_MESA = "SELECT id_estado_mesa FROM EstadoMesa WHERE nombre_estado_mesa = ?"
+
+
+def _obtener_id_estado(cur, sql_fija: str, nombre: str) -> int:
+    """Obtiene el id de un estado de catalogo por su nombre exacto."""
+    cur.execute(sql_fija, (nombre,))
     fila = cur.fetchone()
     if not fila:
         raise ErrorNegocioBD(
             "REGLA_NEGOCIO",
-            f"No existe el estado '{nombre}' en el catalogo {tabla}.",
+            f"No existe el estado '{nombre}' en el catalogo.",
         )
     return fila[0]
 
@@ -100,6 +152,7 @@ def listar_catalogos_reserva(rol: str = "operacion") -> dict:
                     "capacidad_mesa": f[2],
                     "id_estado_mesa": f[3],
                     "nombre_estado_mesa": f[4],
+                    "reservable": _mesa_es_reservable(f[4]),
                 }
                 for f in cur.fetchall()
             ]
@@ -164,9 +217,9 @@ def registrar_reserva_transaccion(
     """
     Ejecuta en una sola transaccion:
       0) Bloquea la mesa para evitar reservas simultaneas.
-      1) Valida capacidad y no solapamiento.
+      1) Valida estado de la mesa, capacidad, horario de cierre y no solapamiento.
       2) INSERT INTO Reserva.
-      3) UPDATE Mesa SET id_estado_mesa = 3.
+      3) UPDATE Mesa SET id_estado_mesa = Reservada (solo si la reserva es para hoy).
       4) COMMIT si todo sale bien; ROLLBACK si algo falla.
     """
 
@@ -191,8 +244,10 @@ def registrar_reserva_transaccion(
         FROM Reserva r
         JOIN TipoReserva t
             ON t.id_tipo_reserva = r.id_tipo_reserva
+        JOIN EstadoReserva er
+            ON er.id_estado_reserva = r.id_estado_reserva
         WHERE r.id_mesa = ?
-          AND r.id_estado_reserva <> ?
+          AND er.nombre_estado_reserva IN (?, ?)
           AND r.fecha_hora_inicio <
               CAST(? AS TIMESTAMP) +
               CAST(? AS NUMERIC) * INTERVAL '1 hour'
@@ -217,6 +272,11 @@ def registrar_reserva_transaccion(
         )
     """
 
+    # "Hoy" se mide en hora de Bogota (el servidor de Neon trabaja en UTC).
+    sql_es_hoy = """
+        SELECT CAST(CAST(? AS TIMESTAMP) AS DATE) <= (NOW() AT TIME ZONE 'America/Bogota')::date
+    """
+
     sql_update_mesa = """
         UPDATE Mesa
         SET id_estado_mesa = ?
@@ -227,8 +287,11 @@ def registrar_reserva_transaccion(
         with obtener_cursor(rol=rol, autocommit=False) as (conn, cur):
 
             # --------------------------------------------------
-            # PASO 0: BLOQUEAR LA MESA
+            # PASO 0: ADQUIRIR BLOQUEO LOGICO Y LUEGO BLOQUEAR LA MESA
+            # El mismo orden lo utiliza el trigger de PostgreSQL; evita carreras
+            # entre la aplicacion y clientes que inserten directamente en Reserva.
             # --------------------------------------------------
+            cur.execute("SELECT pg_advisory_xact_lock(53001, ?)", (id_mesa,))
             cur.execute(sql_bloquear_mesa, (id_mesa,))
             mesa_bloqueada = cur.fetchone()
 
@@ -239,6 +302,19 @@ def registrar_reserva_transaccion(
                     "FOREIGN_KEY",
                     "La mesa seleccionada no existe.",
                     sqlstate="23503"
+                )
+
+            # El estado de la mesa describe el momento actual: solo bloquea reservas de hoy.
+            cur.execute(sql_es_hoy, (fecha_hora_inicio,))
+            reserva_es_hoy = bool(cur.fetchone()[0])
+
+            estado_actual = str(antes["estado_mesa"] or "").strip()
+            if reserva_es_hoy and not _mesa_es_reservable(estado_actual):
+                raise ErrorNegocioBD(
+                    "REGLA_NEGOCIO",
+                    f"La mesa {antes['numero_mesa']} no se puede reservar hoy porque su estado actual es "
+                    f"'{estado_actual}'. Para hoy solo se permiten mesas 'Disponible' o 'Reservada'; "
+                    "para otra fecha no importa el estado actual.",
                 )
 
             # --------------------------------------------------
@@ -274,16 +350,21 @@ def registrar_reserva_transaccion(
             nombre_tipo, duracion_horas = fila_tipo[0], fila_tipo[1]
 
             # --------------------------------------------------
+            # VALIDAR HORARIO DE OPERACION (CIERRE A LAS 22:00)
+            # --------------------------------------------------
+            _validar_horario_servicio(
+                fecha_hora_inicio,
+                duracion_horas,
+            )
+
+            # --------------------------------------------------
             # OBTENER IDS DE ESTADOS POR NOMBRE
             # --------------------------------------------------
             id_estado_reserva_pendiente = _obtener_id_estado(
-                cur, "EstadoReserva", "id_estado_reserva", "nombre_estado_reserva", "Pendiente"
-            )
-            id_estado_reserva_cancelada = _obtener_id_estado(
-                cur, "EstadoReserva", "id_estado_reserva", "nombre_estado_reserva", "Cancelada"
+                cur, _SQL_ID_ESTADO_RESERVA, "Pendiente"
             )
             id_estado_mesa_reservada = _obtener_id_estado(
-                cur, "EstadoMesa", "id_estado_mesa", "nombre_estado_mesa", "Reservada"
+                cur, _SQL_ID_ESTADO_MESA, "Reservada"
             )
 
             # --------------------------------------------------
@@ -293,7 +374,8 @@ def registrar_reserva_transaccion(
                 sql_solapamiento,
                 (
                     id_mesa,
-                    id_estado_reserva_cancelada,
+                    ESTADOS_RESERVA_ACTIVOS[0],
+                    ESTADOS_RESERVA_ACTIVOS[1],
                     fecha_hora_inicio,
                     duracion_horas,
                     fecha_hora_inicio,
@@ -338,12 +420,15 @@ def registrar_reserva_transaccion(
             )
 
             try:
-                cur.execute(
-                    sql_update_mesa,
-                    (estado_destino, id_mesa)
-                )
-
-                filas_mesa = cur.rowcount
+                if reserva_es_hoy or forzar_fallo:
+                    cur.execute(
+                        sql_update_mesa,
+                        (estado_destino, id_mesa)
+                    )
+                    filas_mesa = cur.rowcount
+                else:
+                    # Reserva para otro dia: la mesa sigue libre hoy, no se marca Reservada.
+                    filas_mesa = 0
 
             except pyodbc.Error as exc_paso2:
 
@@ -382,6 +467,8 @@ def registrar_reserva_transaccion(
                     f"{filas_reserva} reserva ({nombre_tipo}, "
                     f"{duracion_horas} h) y se actualizo "
                     f"{filas_mesa} mesa."
+                    + ("" if filas_mesa else
+                       " La reserva es para otro dia, asi que la mesa no se marco como Reservada hoy.")
                 ),
                 "filas_reserva": filas_reserva,
                 "filas_mesa": filas_mesa,
@@ -391,5 +478,28 @@ def registrar_reserva_transaccion(
                 "despues": despues_commit,
             }
 
+    except pyodbc.Error as exc:
+        raise traducir_error_pg(exc) from exc
+
+
+def listar_reservas_cliente(cedula_cliente: str, rol: str = "consulta") -> list[dict]:
+    """Reservas de UN cliente (rol Cliente). Lee solo v_reserva_publica y filtra por cedula.
+
+    No hay login: la cedula es el filtro. El usuario de base de datos es compartido, asi que el
+    filtro lo aplica la aplicacion con un parametro (nunca concatenando texto), y la vista no
+    expone telefono, email ni datos de otros clientes.
+    """
+    sql = """
+        SELECT id_reserva, fecha_hora_inicio, fecha_hora_fin, cantidad_personas,
+               numero_mesa, nombre_tipo, nombre_estado_reserva
+        FROM v_reserva_publica
+        WHERE cedula_cliente = ?
+        ORDER BY fecha_hora_inicio DESC
+    """
+    try:
+        with obtener_cursor(rol=rol, autocommit=True) as (_, cur):
+            cur.execute(sql, (str(cedula_cliente).strip(),))
+            columnas = [desc[0] for desc in cur.description]
+            return [dict(zip(columnas, fila)) for fila in cur.fetchall()]
     except pyodbc.Error as exc:
         raise traducir_error_pg(exc) from exc

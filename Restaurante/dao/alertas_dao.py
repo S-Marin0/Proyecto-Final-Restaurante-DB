@@ -23,17 +23,20 @@ def ingredientes_sin_receta(rol: str = "operacion") -> list[dict]:
         SELECT i.nombre_ingrediente,
                i.stock_actual,
                i.unidad_medida,
-               i.ubicacion,
+               i.zona_almacenamiento,
+               vd.direccion_estandarizada,
                (SELECT COUNT(*)
                 FROM PersonalizacionDetalle pd
                 WHERE pd.id_ingrediente = i.id_ingrediente
                   AND pd.tipo_accion = 'AGREGAR') AS veces_como_adicional
         FROM Ingrediente i
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM Receta r
-            WHERE r.id_ingrediente = i.id_ingrediente
-        )
+        JOIN v_direccion_estandarizada vd ON vd.id_direccion = i.id_direccion
+        WHERE i.stock_actual > 0
+          AND NOT EXISTS (
+              SELECT 1
+              FROM Receta r
+              WHERE r.id_ingrediente = i.id_ingrediente
+          )
         ORDER BY i.nombre_ingrediente ASC
     """
     try:
@@ -59,7 +62,10 @@ def pedidos_en_cola(rol: str = "operacion") -> list[dict]:
                 FROM Pedido q
                 JOIN EstadoPedido eq ON eq.id_estado_pedido = q.id_estado_pedido
                 WHERE eq.nombre_estado_pedido IN ('Pendiente', 'En preparación')
-                  AND q.fecha_creacion < p.fecha_creacion) AS pedidos_por_delante
+                  AND (
+                      q.fecha_creacion < p.fecha_creacion
+                      OR (q.fecha_creacion = p.fecha_creacion AND q.id_pedido < p.id_pedido)
+                  )) AS pedidos_por_delante
         FROM Pedido p
         JOIN Mesa m          ON m.id_mesa = p.id_mesa
         JOIN EstadoPedido ep ON ep.id_estado_pedido = p.id_estado_pedido
@@ -78,14 +84,16 @@ def pedidos_en_cola(rol: str = "operacion") -> list[dict]:
 def ingredientes_bajo_stock_minimo(rol: str = "operacion") -> list[dict]:
     """Alerta de reposicion: ingredientes cuyo stock actual es menor al minimo."""
     sql = """
-        SELECT nombre_ingrediente,
-               stock_actual,
-               stock_minimo,
-               unidad_medida,
-               ubicacion
-        FROM Ingrediente
-        WHERE stock_actual < stock_minimo
-        ORDER BY (stock_minimo - stock_actual) DESC, nombre_ingrediente ASC
+        SELECT i.nombre_ingrediente,
+               i.stock_actual,
+               i.stock_minimo,
+               i.unidad_medida,
+               i.zona_almacenamiento,
+               vd.direccion_estandarizada
+        FROM Ingrediente i
+        JOIN v_direccion_estandarizada vd ON vd.id_direccion = i.id_direccion
+        WHERE i.stock_actual < i.stock_minimo
+        ORDER BY (i.stock_minimo - i.stock_actual) DESC, i.nombre_ingrediente ASC
     """
     try:
         with obtener_cursor(rol=rol, autocommit=True) as (_, cur):

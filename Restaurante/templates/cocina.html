@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Cocina{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Cola de Cocina</h2>
+  <p>
+    Pedidos por preparar, sin precios ni datos del cliente. Al pasar un pedido a
+    <strong>En preparacion</strong>, PostgreSQL descuenta el inventario de la receta (menos lo que el cliente
+    quito, mas los extras); si falta algun ingrediente, el cambio se rechaza y el pedido no avanza.
+  </p>
+</div>
+
+{% if error_permiso %}
+  <div class="alert alert-permiso">
+    <strong>Acceso restringido por la base de datos:</strong><br>{{ error_permiso }}
+  </div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% elif not pedidos %}
+  <div class="card"><p class="muted">No hay pedidos pendientes, en preparacion ni listos.</p></div>
+{% else %}
+  {% for p in pedidos %}
+    <div class="card">
+      <h2>
+        Pedido #{{ p.id_pedido }} · Mesa {{ p.numero_mesa }}
+        <span class="badge {% if p.estado == 'Pendiente' %}badge-warn{% elif p.estado == 'En preparación' %}badge-purple{% else %}badge-green{% endif %}">{{ p.estado }}</span>
+      </h2>
+      <p class="muted">Creado: {{ p.fecha_creacion.strftime('%d/%m/%Y %H:%M') if p.fecha_creacion else '' }}</p>
+      <table>
+        <thead><tr><th>Plato</th><th>Cant.</th><th>Personalizacion</th><th>Observaciones</th></tr></thead>
+        <tbody>
+          {% for l in p.lineas %}
+            <tr>
+              <td><strong>{{ l.plato }}</strong></td>
+              <td>{{ l.cantidad }}</td>
+              <td>{{ l.personalizacion or '—' }}</td>
+              <td>{{ l.observaciones or '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if p.siguiente %}
+        <form method="post" action="{{ url_for('cocina_avanzar') }}" style="margin-top:12px; text-align:right;">
+          <input type="hidden" name="id_pedido" value="{{ p.id_pedido }}">
+          <input type="hidden" name="estado_actual" value="{{ p.estado }}">
+          <button type="submit" class="btn btn-success">
+            {% if p.siguiente == 'En preparación' %}Empezar a preparar (descuenta inventario){% else %}Marcar como {{ p.siguiente }}{% endif %}
+          </button>
+        </form>
+      {% else %}
+        <p class="muted" style="margin-top:10px;">Listo para entregar: el mesero lo lleva a la mesa.</p>
+      {% endif %}
+    </div>
+  {% endfor %}
+{% endif %}
+{% endblock %}

@@ -79,30 +79,50 @@ INSERT INTO Cliente (cedula_cliente, nombre_cliente, telefono, email, fecha_regi
 ('CLI-TEST-009', 'Cliente Prueba 9', NULL, 'cliente9@ejemplo.test', '2026-11-02 10:00:00', 4),
 ('CLI-TEST-010', 'Cliente Prueba 10', '0000000010', 'cliente10@ejemplo.test', '2026-11-05 10:00:00', 1);
 
--- 3. INGREDIENTES. stock_actual entra como stock INICIAL (antes del 8 nov) y se
--- recalcula en la seccion 8 con los movimientos. Aguacate y Cilantro no estan
--- en ninguna receta; Lechuga queda bajo el minimo.
-INSERT INTO Ingrediente (nombre_ingrediente, unidad_medida, stock_actual, stock_minimo, precio_adicional, ubicacion) VALUES
-('Carne molida de res', 'g', 15000.000, 2000.000, 6000.00, 'Refrigerador Carnes 1'),
-('Filete de res crudo', 'g', 20000.000, 3000.000, 10000.00, 'Refrigerador Carnes 2'),
-('Pan brioche hamburguesa', 'unidad', 80.000, 20.000, 2500.00, 'Estantería Panadería'),
-('Queso cheddar tajado', 'g', 4000.000, 500.000, 2500.00, 'Nevera Lácteos'),
-('Cebolla cabezona', 'g', 8000.000, 1000.000, 1000.00, 'Bodega Verduras'),
-('Arroz crudo', 'g', 25000.000, 5000.000, 0.00, 'Despensa Granos'),
-('Aceite vegetal', 'ml', 10000.000, 2000.000, 0.00, 'Despensa Líquidos'),
-('Gaseosa 400ml', 'unidad', 50.000, 10.000, 0.00, 'Nevera Bebidas'),
-('Pechuga de pollo cruda', 'g', 18000.000, 2500.000, 8000.00, 'Refrigerador Aves'),
-('Papa criolla', 'g', 15000.000, 3000.000, 3000.00, 'Bodega Tubérculos'),
-('Aguacate Hass', 'unidad', 30.000, 5.000, 3500.00, 'Estantería Frutas/Verduras'),
-('Naranja', 'unidad', 120.000, 30.000, 1500.00, 'Estantería Frutas/Verduras'),
-('Limón', 'unidad', 150.000, 40.000, 500.00, 'Estantería Frutas/Verduras'),
-('Chocolate para repostería', 'g', 6000.000, 1000.000, 2000.00, 'Despensa Dulces'),
-('Lentejas', 'g', 9000.000, 2000.000, 0.00, 'Despensa Granos'),
-('Cilantro fresco', 'g', 800.000, 200.000, 500.00, 'Nevera Verduras'),
-('Lechuga', 'g', 400.000, 500.000, 1000.00, 'Nevera Verduras'),
-('Tomate', 'g', 5000.000, 800.000, 1000.00, 'Bodega Verduras');
+-- 3. DIRECCIONES (5 ejemplos de estructura vial colombiana).
+-- Los cinco registros ilustran distintas combinaciones de los componentes.
+-- No se agregan barrio, localidad, municipio, departamento ni complemento porque
+-- no pertenecen al alcance acordado para la entidad Direccion.
+INSERT INTO Direccion (
+    activa,
+    tipo_via_principal, numero_via_principal, letra_via_principal,
+    sufijo_via_principal, cuadrante_via_principal,
+    numero_via_generadora, letra_via_generadora,
+    sufijo_via_generadora, letra_sufijo_via_generadora,
+    numero_placa, sufijo_placa, cuadrante_placa
+) VALUES
+(TRUE, 'CL', '80', NULL, NULL, NULL, '90', NULL, NULL, NULL, '26', 'BIS', NULL),
+(TRUE, 'KR', '68', 'A', NULL, NULL, '24', 'B', NULL, NULL, '15', NULL, NULL),
+(TRUE, 'AC', '26', NULL, NULL, NULL, '68', 'D', NULL, NULL, '35', NULL, NULL),
+(TRUE, 'DG', '45', NULL, NULL, 'S', '18', NULL, 'BIS', 'A', '32', NULL, NULL),
+(TRUE, 'TV', '60', NULL, NULL, NULL, '115', 'A', NULL, NULL, '20', NULL, NULL);
 
--- 4. PLATOS (12) Y RECETAS
+-- 4. INGREDIENTES. stock_actual entra como stock INICIAL (antes del 8 nov) y se
+-- recalcula en la seccion 9 con los movimientos. Aguacate y Cilantro no estan
+-- en ninguna receta; Lechuga queda bajo el minimo. zona_almacenamiento conserva
+-- la ubicacion interna (nevera, despensa, estanteria); id_direccion apunta al
+-- domicilio fisico del punto de almacenamiento.
+INSERT INTO Ingrediente (nombre_ingrediente, unidad_medida, stock_actual, stock_minimo, precio_adicional, porcion_adicional, id_direccion, zona_almacenamiento) VALUES
+('Carne molida de res', 'g', 15000.000, 2000.000, 6000.00, 100.000, 2, 'Refrigerador Carnes 1'),
+('Filete de res crudo', 'g', 20000.000, 3000.000, 10000.00, 100.000, 2, 'Refrigerador Carnes 2'),
+('Pan brioche hamburguesa', 'unidad', 80.000, 20.000, 2500.00, 1.000, 1, 'Estantería Panadería'),
+('Queso cheddar tajado', 'g', 4000.000, 500.000, 2500.00, 30.000, 2, 'Nevera Lácteos'),
+('Cebolla cabezona', 'g', 8000.000, 1000.000, 1000.00, 25.000, 4, 'Bodega Verduras'),
+('Arroz crudo', 'g', 25000.000, 5000.000, 0.00, 90.000, 3, 'Despensa Granos'),
+('Aceite vegetal', 'ml', 10000.000, 2000.000, 0.00, 10.000, 3, 'Despensa Líquidos'),
+('Gaseosa 400ml', 'unidad', 50.000, 10.000, 0.00, 1.000, 5, 'Nevera Bebidas'),
+('Pechuga de pollo cruda', 'g', 18000.000, 2500.000, 8000.00, 100.000, 2, 'Refrigerador Aves'),
+('Papa criolla', 'g', 15000.000, 3000.000, 3000.00, 100.000, 4, 'Bodega Tubérculos'),
+('Aguacate Hass', 'unidad', 30.000, 5.000, 3500.00, 1.000, 4, 'Estantería Frutas/Verduras'),
+('Naranja', 'unidad', 120.000, 30.000, 1500.00, 1.000, 4, 'Estantería Frutas/Verduras'),
+('Limón', 'unidad', 150.000, 40.000, 500.00, 1.000, 4, 'Estantería Frutas/Verduras'),
+('Chocolate para repostería', 'g', 6000.000, 1000.000, 2000.00, 20.000, 3, 'Despensa Dulces'),
+('Lentejas', 'g', 9000.000, 2000.000, 0.00, 100.000, 3, 'Despensa Granos'),
+('Cilantro fresco', 'g', 800.000, 200.000, 500.00, 10.000, 4, 'Nevera Verduras'),
+('Lechuga', 'g', 400.000, 500.000, 1000.00, 30.000, 4, 'Nevera Verduras'),
+('Tomate', 'g', 5000.000, 800.000, 1000.00, 30.000, 4, 'Bodega Verduras');
+
+-- 5. PLATOS (12) Y RECETAS
 INSERT INTO Plato (nombre_plato, descripcion_plato, precio_base, tiempo_preparacion_min, es_personalizable, id_categoria_plato, id_estado_plato, id_menu) VALUES
 ('Hamburguesa Clásica', 'Pan brioche, 150g carne res, queso cheddar y cebolla', 24000.00, 18, TRUE, 2, 1, 1),
 ('Porción de Arroz Blanco', 'Porción individual de arroz cocido', 4500.00, 5, FALSE, 3, 1, 3),
@@ -131,7 +151,7 @@ INSERT INTO Receta (id_plato, id_ingrediente, cantidad_cruda_requerida) VALUES
 (11, 15, 100.000), (11, 5, 20.000),
 (12, 17, 100.000), (12, 18, 80.000);
 
--- 5. RESERVAS (12; 4 pendientes = 33,33 %)
+-- 6. RESERVAS (12; 4 pendientes = 33,33 %)
 INSERT INTO Reserva (fecha_hora_inicio, cantidad_personas, cedula_cliente, id_mesa, id_tipo_reserva, id_estado_reserva) VALUES
 ('2026-11-10 13:00:00', 2, 'CLI-TEST-001', 2, 1, 3),
 ('2026-11-11 20:00:00', 4, 'CLI-TEST-003', 1, 1, 3),
@@ -139,14 +159,14 @@ INSERT INTO Reserva (fecha_hora_inicio, cantidad_personas, cedula_cliente, id_me
 ('2026-11-13 13:00:00', 8, 'CLI-TEST-005', 5, 3, 3),
 ('2026-11-14 21:00:00', 4, 'CLI-TEST-007', 4, 4, 5),
 ('2026-11-15 20:00:00', 2, 'CLI-TEST-002', 6, 1, 4),
-('2026-11-18 19:00:00', 4, 'CLI-TEST-008', 1, 1, 1),
-('2026-11-19 13:30:00', 2, 'CLI-TEST-009', 2, 1, 1),
-('2026-11-20 20:00:00', 6, 'CLI-TEST-006', 3, 2, 1),
-('2026-11-21 19:30:00', 8, 'CLI-TEST-010', 5, 5, 1),
-('2026-11-22 14:00:00', 4, 'CLI-TEST-001', 4, 1, 2),
-('2026-11-23 20:30:00', 4, 'CLI-TEST-003', 7, 4, 2);
+('2026-12-02 19:00:00', 4, 'CLI-TEST-008', 3, 1, 1),
+('2026-12-03 13:30:00', 2, 'CLI-TEST-009', 3, 1, 1),
+('2026-12-04 17:00:00', 6, 'CLI-TEST-006', 3, 2, 1),
+('2026-12-05 18:00:00', 6, 'CLI-TEST-010', 3, 3, 1),
+('2026-12-06 14:00:00', 4, 'CLI-TEST-001', 3, 1, 2),
+('2026-12-07 19:00:00', 4, 'CLI-TEST-003', 3, 1, 2);
 
--- 6. PEDIDOS (33)
+-- 7. PEDIDOS (33)
 INSERT INTO Pedido (fecha_creacion, cedula_empleado, id_mesa, cedula_cliente, id_estado_pedido) VALUES
 ('2026-11-09 12:10:00', 'EMP-TEST-001', 1, 'CLI-TEST-001', 5),
 ('2026-11-09 13:05:00', 'EMP-TEST-002', 2, 'CLI-TEST-002', 5),
@@ -182,7 +202,7 @@ INSERT INTO Pedido (fecha_creacion, cedula_empleado, id_mesa, cedula_cliente, id
 ('2026-11-15 19:20:00', 'EMP-TEST-002', 2, 'CLI-TEST-003', 1),
 ('2026-11-15 19:40:00', 'EMP-TEST-003', 5, 'CLI-TEST-009', 1);
 
--- 7. DETALLE DE PEDIDO Y PERSONALIZACIONES
+-- 8. DETALLE DE PEDIDO Y PERSONALIZACIONES
 INSERT INTO DetallePedido (id_pedido, id_plato, cantidad_detallepedido, precio_unitario, observaciones) VALUES
 (1, 1, 1, 24000.00, 'Término medio'),
 (1, 4, 1, 5000.00, NULL),
@@ -269,7 +289,7 @@ INSERT INTO PersonalizacionDetalle (id_detalle, id_ingrediente, tipo_accion, can
 (47, 11, 'AGREGAR', 1.000, 3500.00),
 (54, 4, 'AGREGAR', 30.000, 2500.00);
 
--- 8. VALORES CALCULADOS A PARTIR DE LO YA INSERTADO
+-- 9. VALORES CALCULADOS A PARTIR DE LO YA INSERTADO
 -- Factura solo para pedidos pagados (estado 5); el pedido 16 (Entregado) queda sin factura
 INSERT INTO Factura (numero_factura, fecha_emision, monto_total, metodo_pago, id_pedido)
 SELECT 'FAC-001-' || LPAD(ROW_NUMBER() OVER (ORDER BY p.id_pedido)::TEXT, 4, '0'),
@@ -329,7 +349,7 @@ SET stock_actual = i.stock_actual + COALESCE(
     (SELECT SUM(m.cantidad_movimiento) FROM MovimientoInventario m
      WHERE m.id_ingrediente = i.id_ingrediente), 0);
 
--- 9. NOVEDADES
+-- 10. NOVEDADES
 INSERT INTO Novedad (fecha_hora_novedad, descripcion_novedad, id_pedido, id_estado_pedido) VALUES
 ('2026-11-09 12:25:00', 'Cliente pide cambio de mesa a una exterior', 1, 5),
 ('2026-11-10 20:20:00', 'Cocina reporta demora por alta demanda', 7, 5),

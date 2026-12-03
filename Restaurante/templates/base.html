@@ -115,6 +115,14 @@
       background: var(--olive);
       color: #fff;
     }
+    .role-btn.active-mesero {
+      background: #b45309;
+      color: #fff;
+    }
+    .role-btn.active-chef {
+      background: #9f1239;
+      color: #fff;
+    }
     nav {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -460,50 +468,61 @@
 
     <div class="role-switcher">
       <span class="role-label">Ver como:</span>
-      <form method="post" action="{{ url_for('cambiar_rol') }}" style="display:inline;">
-        <input type="hidden" name="rol" value="consulta">
-        <input type="hidden" name="next" value="{{ request.full_path }}">
-        <button type="submit" class="role-btn {% if rol_activo == 'consulta' %}active-consulta{% endif %}">
-          Cliente (Consulta)
-        </button>
-      </form>
-      <form method="post" action="{{ url_for('cambiar_rol') }}" style="display:inline;">
-        <input type="hidden" name="rol" value="operacion">
-        <input type="hidden" name="next" value="{{ request.full_path }}">
-        <button type="submit" class="role-btn {% if rol_activo == 'operacion' %}active-operacion{% endif %}">
-          Administrador (Operacion)
-        </button>
-      </form>
+      {% for clave, etiqueta in roles_app %}
+        <form method="post" action="{{ url_for('cambiar_rol') }}" style="display:inline;">
+          <input type="hidden" name="rol" value="{{ clave }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" class="role-btn {% if rol_activo == clave %}active-{{ clave }}{% endif %}">{{ etiqueta }}</button>
+        </form>
+      {% endfor %}
     </div>
   </header>
 
   <nav>
-    {% if rol_activo == 'consulta' %}
-      <a href="{{ url_for('inicio') }}" class="{% if endpoint_actual in ('inicio', 'probar_permiso') %}active{% endif %}">Inicio</a>
-      <a href="{{ url_for('busqueda') }}" class="{% if endpoint_actual == 'busqueda' %}active{% endif %}">Nuestra Carta</a>
-      <a href="{{ url_for('vistas') }}" class="{% if endpoint_actual == 'vistas' %}active{% endif %}">Estado de Pedidos</a>
-    {% else %}
-      <a href="{{ url_for('inicio') }}" class="{% if endpoint_actual in ('inicio', 'probar_permiso') %}active{% endif %}">Panel General</a>
+    <a href="{{ url_for('inicio') }}" class="{% if endpoint_actual in ('inicio', 'probar_permiso') %}active{% endif %}">{% if rol_activo == 'consulta' %}Inicio{% else %}Panel{% endif %}</a>
+    {% if puede('busqueda') %}
       <a href="{{ url_for('busqueda') }}" class="{% if endpoint_actual == 'busqueda' %}active{% endif %}">Carta</a>
+    {% endif %}
+    {% if puede('reservar') %}
+      <a href="{{ url_for('reservar') }}" class="{% if endpoint_actual == 'reservar' %}active{% endif %}">Reservar</a>
+    {% endif %}
+    {% if puede('mis_reservas') %}
+      <a href="{{ url_for('mis_reservas') }}" class="{% if endpoint_actual == 'mis_reservas' %}active{% endif %}">Mis reservas</a>
+    {% endif %}
+    {% if rol_activo == 'operacion' %}
       <a href="{{ url_for('reportes') }}" class="{% if endpoint_actual == 'reportes' %}active{% endif %}">Reportes</a>
+    {% endif %}
+    {% if puede('vistas') %}
       <a href="{{ url_for('vistas') }}" class="{% if endpoint_actual == 'vistas' %}active{% endif %}">Pedidos y Clientes</a>
+    {% endif %}
+    {% if puede('pedidos') %}
+      <a href="{{ url_for('pedidos') }}" class="{% if endpoint_actual in ('pedidos','pedido_detalle') %}active{% endif %}">Pedidos</a>
+    {% endif %}
+    {% if puede('cocina') %}
+      <a href="{{ url_for('cocina') }}" class="{% if endpoint_actual == 'cocina' %}active{% endif %}">Cocina</a>
+    {% endif %}
+    {% if rol_activo == 'operacion' %}
       <span class="nav-sep"></span>
       <a href="{{ url_for('detalle') }}" class="{% if endpoint_actual == 'detalle' %}active{% endif %}">Consumo</a>
       <a href="{{ url_for('alertas') }}" class="{% if endpoint_actual == 'alertas' %}active{% endif %}">Alertas</a>
       <a href="{{ url_for('platos') }}" class="{% if endpoint_actual == 'platos' %}active{% endif %}">Platos</a>
       <a href="{{ url_for('catalogos') }}" class="{% if endpoint_actual == 'catalogos' %}active{% endif %}">Menus y Categorias</a>
+    {% endif %}
+    {% if puede('mesas') %}
       <a href="{{ url_for('mesas') }}" class="{% if endpoint_actual == 'mesas' %}active{% endif %}">Mesas</a>
+    {% endif %}
+    {% if puede('inventario') %}
       <a href="{{ url_for('inventario') }}" class="{% if endpoint_actual == 'inventario' %}active{% endif %}">Inventario</a>
-      <a href="{{ url_for('facturas') }}" class="{% if endpoint_actual == 'facturas' %}active{% endif %}">Facturas</a>
+    {% endif %}
+    {% if puede('facturas') %}
+      <a href="{{ url_for('facturas') }}" class="{% if endpoint_actual == 'facturas' %}active{% endif %}">{% if rol_activo == 'mesero' %}Cobrar{% else %}Facturas{% endif %}</a>
+    {% endif %}
+    {% if puede('reservas') %}
       <a href="{{ url_for('reservas') }}" class="{% if endpoint_actual == 'reservas' %}active{% endif %}">Reservas</a>
     {% endif %}
 
     <span class="nav-tag">
-      {% if rol_activo == 'consulta' %}
-        Vista cliente · <code>{{ usuario_bd_esperado }}</code>
-      {% else %}
-        Panel administracion · <code>{{ usuario_bd_esperado }}</code>
-      {% endif %}
+      {{ etiqueta_rol }} · <code>{{ usuario_bd_esperado }}</code>
     </span>
   </nav>
 

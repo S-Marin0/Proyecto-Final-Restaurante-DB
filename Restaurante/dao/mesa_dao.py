@@ -95,3 +95,14 @@ def eliminar_mesa(id_mesa: int, rol: str = "operacion") -> int:
             return cur.rowcount
     except pyodbc.Error as exc:
         raise traducir_error_pg(exc) from exc
+
+
+def cambiar_estado_mesa(id_mesa: int, id_estado_mesa: int, rol: str = "mesero") -> int:
+    """Cambia SOLO el estado de la mesa (lo que puede hacer el mesero: UPDATE (id_estado_mesa))."""
+    sql = "UPDATE Mesa SET id_estado_mesa = ? WHERE id_mesa = ?"
+    try:
+        with obtener_cursor(rol=rol, autocommit=True) as (_, cur):
+            cur.execute(sql, (id_estado_mesa, id_mesa))
+            return cur.rowcount
+    except pyodbc.Error as exc:
+        raise traducir_error_pg(exc) from exc

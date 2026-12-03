@@ -10,6 +10,7 @@ Arquitectura de capas:
 No contiene SQL directo: todas las sentencias viven en el paquete dao/.
 """
 
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 import os
 import sys
@@ -21,15 +22,18 @@ _CARPETA_APP = Path(__file__).resolve().parent
 if str(_CARPETA_APP) not in sys.path:
     sys.path.insert(0, str(_CARPETA_APP))
 
-from config.conexion import ErrorConexionBD, ROLES_VALIDOS, verificar_conexion
+from config.conexion import ErrorConexionBD, ROLES_VALIDOS, usuario_bd_de_rol, verificar_conexion
 from dao import (
     alertas_dao,
     busqueda_dao,
     catalogo_dao,
+    cliente_dao,
+    cocina_dao,
     detalle_dao,
     factura_dao,
     inventario_dao,
     mesa_dao,
+    pedido_dao,
     plato_dao,
     reportes_dao,
     reserva_dao,
@@ -58,54 +62,107 @@ def filtro_moneda(valor) -> str:
         return str(valor)
 
 
+# Roles de la aplicacion: cada uno se conecta con SU usuario de PostgreSQL (sin login: Req 7).
+# La seguridad real son los GRANT de la base; esta tabla solo evita mostrar pantallas que el
+# usuario de base de datos del rol rechazaria de todos modos.
+ETIQUETAS_ROL = {
+    "consulta": "Cliente",
+    "mesero": "Mesero",
+    "chef": "Chef",
+    "operacion": "Administrador",
+}
+ORDEN_ROLES = ("consulta", "mesero", "chef", "operacion")
+
+_TODOS = set(ROLES_VALIDOS)
+# endpoint -> roles que pueden abrirlo (los que no aparecen son solo del Administrador)
+ACCESO_POR_ENDPOINT = {
+    "inicio": _TODOS,
+    "probar_permiso": _TODOS,
+    "cambiar_rol": _TODOS,
+    "busqueda": {"consulta", "mesero", "operacion"},
+    "mis_reservas": {"consulta", "operacion"},
+    "vistas": {"mesero", "operacion"},
+    "mesas": {"mesero", "operacion"},
+    "mesas_estado": {"mesero", "operacion"},
+    "reservas": {"mesero", "operacion"},
+    "facturas": {"mesero", "operacion"},
+    "facturas_crear": {"mesero", "operacion"},
+    "facturas_actualizar": {"mesero", "operacion"},
+    "reservar": {"consulta", "operacion"},
+    "clientes_crear": {"mesero", "operacion"},
+    "pedidos": {"mesero", "operacion"},
+    "pedidos_crear": {"mesero", "operacion"},
+    "pedido_detalle": {"mesero", "operacion"},
+    "pedido_linea": {"mesero", "operacion"},
+    "pedido_cancelar": {"mesero", "operacion"},
+    "cocina": {"chef", "operacion"},
+    "cocina_avanzar": {"chef", "operacion"},
+    "inventario": {"chef", "operacion"},
+    "inventario_movimiento": {"chef", "operacion"},
+}
+
+
 def rol_actual() -> str:
     """Devuelve el rol fijo seleccionado en sesion ('consulta' por defecto)."""
     rol = session.get("rol_activo", "consulta")
     return rol if rol in ROLES_VALIDOS else "consulta"
 
 
+def _roles_permitidos(endpoint: str) -> set:
+    return ACCESO_POR_ENDPOINT.get(endpoint, {"operacion"})
+
+
+@app.before_request
+def guardia_de_acceso():
+    """Cada rol solo abre las pantallas que le corresponden (y la base lo vuelve a exigir)."""
+    endpoint = request.endpoint or ""
+    if endpoint in ("", "static"):
+        return None
+    rol = rol_actual()
+    if rol in _roles_permitidos(endpoint):
+        return None
+    flash(
+        f"El rol {ETIQUETAS_ROL[rol]} no tiene acceso a esa pantalla. "
+        "Cambie de rol en la barra superior si necesita otra.",
+        "permiso",
+    )
+    return redirect(url_for("inicio"))
+
+
 @app.context_processor
 def inyectar_contexto_global():
-    """Expone el rol actual y su etiqueta en todas las plantillas."""
+    """Expone el rol actual, su etiqueta y el menu que le corresponde en todas las plantillas."""
     rol = rol_actual()
-    etiqueta_usuario = (
-        os.getenv("DB_USER_CONSULTA", "app_consulta")
-        if rol == "consulta"
-        else os.getenv("DB_USER_OPERACION", "app_operacion")
-    )
     return {
         "rol_activo": rol,
-        "usuario_bd_esperado": etiqueta_usuario,
+        "etiqueta_rol": ETIQUETAS_ROL[rol],
+        "roles_app": [(r, ETIQUETAS_ROL[r]) for r in ORDEN_ROLES],
+        "usuario_bd_esperado": usuario_bd_de_rol(rol),
         "endpoint_actual": request.endpoint or "",
+        "puede": lambda endpoint: rol in _roles_permitidos(endpoint),
     }
 
 
 @app.route("/cambiar-rol", methods=["POST"])
 def cambiar_rol():
-    """Cambia entre los dos usuarios fijos de la aplicacion (sin login, Req 7)."""
+    """Cambia entre los usuarios fijos de la aplicacion (sin login, Req 7)."""
     nuevo_rol = request.form.get("rol", "consulta").strip()
     if nuevo_rol in ROLES_VALIDOS:
         session["rol_activo"] = nuevo_rol
-        if nuevo_rol == "consulta":
-            flash("Ahora navega como Cliente (app_consulta · vista publica de solo lectura).", "info")
-        else:
-            flash("Ahora trabaja como Personal de Operacion (app_operacion · panel administrativo).", "info")
+        flash(
+            f"Ahora trabaja como {ETIQUETAS_ROL[nuevo_rol]} "
+            f"(usuario de base de datos: {usuario_bd_de_rol(nuevo_rol)}).",
+            "info",
+        )
 
     destino = request.form.get("next") or url_for("inicio")
-    # Al pasar a modo Cliente desde una pantalla interna, vuelve a la portada del cliente
-    rutas_internas = (
-        "/reportes",
-        "/detalle",
-        "/alertas",
-        "/platos",
-        "/reservas",
-        "/inventario",
-        "/catalogos",
-        "/mesas",
-        "/facturas",
-    )
-    if nuevo_rol == "consulta" and any(destino.startswith(r) for r in rutas_internas):
-        return redirect(url_for("inicio"))
+    # Si el nuevo rol no puede abrir la pantalla donde estaba, vuelve al inicio.
+    ruta = destino.split("?")[0].rstrip("/") or "/"
+    for regla in app.url_map.iter_rules():
+        if "GET" in regla.methods and regla.rule.rstrip("/") == ruta and "<" not in regla.rule:
+            if nuevo_rol not in _roles_permitidos(regla.endpoint):
+                return redirect(url_for("inicio"))
+            break
     return redirect(destino)
 
 
@@ -129,7 +186,7 @@ def _cargar_datos_portada(rol: str, estado_bd: dict) -> tuple[dict | None, list[
     try:
         if rol == "consulta":
             destacados = vistas_dao.obtener_platos_destacados(limite=6, rol=rol)
-        else:
+        elif rol in ("operacion", "mesero"):
             resumen = vistas_dao.obtener_resumen_inicio(rol=rol)
     except (ErrorConexionBD, ErrorPermisoBD, ErrorNegocioBD):
         pass
@@ -816,10 +873,12 @@ def inventario():
     error_permiso = None
     ingredientes = []
     movimientos = []
+    direcciones = []
 
     try:
         ingredientes = inventario_dao.listar_ingredientes(rol=rol)
         movimientos = inventario_dao.listar_movimientos_recientes(limite=20, rol=rol)
+        direcciones = inventario_dao.listar_direcciones(rol=rol)
     except ErrorPermisoBD as exc:
         error_permiso = exc.mensaje
     except (ErrorConexionBD, ErrorNegocioBD) as exc:
@@ -829,6 +888,7 @@ def inventario():
         "inventario.html",
         ingredientes=ingredientes,
         movimientos=movimientos,
+        direcciones=direcciones,
         unidades=inventario_dao.UNIDADES_VALIDAS,
         error_bd=error_bd,
         error_permiso=error_permiso,
@@ -840,7 +900,7 @@ def ingrediente_crear():
     rol = rol_actual()
     nombre = request.form.get("nombre_ingrediente", "").strip()
     unidad = request.form.get("unidad_medida", "g").strip()
-    ubicacion = request.form.get("ubicacion", "").strip()
+    zona_almacenamiento = request.form.get("zona_almacenamiento", "").strip()
 
     if not nombre:
         flash("El nombre del ingrediente es obligatorio.", "error")
@@ -850,13 +910,17 @@ def ingrediente_crear():
         stock_inicial = Decimal(request.form.get("stock_inicial", "0").strip() or "0")
         stock_minimo = Decimal(request.form.get("stock_minimo", "0").strip() or "0")
         precio_adicional = Decimal(request.form.get("precio_adicional", "0").strip() or "0")
+        porcion_adicional = Decimal(request.form.get("porcion_adicional", "0").strip() or "0")
+        id_direccion = int(request.form.get("id_direccion", "0"))
         filas = inventario_dao.crear_ingrediente(
             nombre_ingrediente=nombre,
             unidad_medida=unidad,
             stock_inicial=stock_inicial,
             stock_minimo=stock_minimo,
             precio_adicional=precio_adicional,
-            ubicacion=ubicacion,
+            porcion_adicional=porcion_adicional,
+            id_direccion=id_direccion,
+            zona_almacenamiento=zona_almacenamiento,
             rol=rol,
         )
         _flash_resultado_dml(
@@ -864,8 +928,8 @@ def ingrediente_crear():
             f"Ingrediente '{nombre}' agregado al inventario.",
             "No se pudo registrar el ingrediente.",
         )
-    except InvalidOperation:
-        flash("Stock inicial, minimo y precio adicional deben ser numeros validos.", "error")
+    except (InvalidOperation, ValueError):
+        flash("Stock, precios, porcion e identificador de direccion deben ser valores validos.", "error")
     except ErrorPermisoBD as exc:
         flash(exc.mensaje, "permiso")
     except ErrorNegocioBD as exc:
@@ -880,7 +944,7 @@ def ingrediente_actualizar():
     rol = rol_actual()
     nombre = request.form.get("nombre_ingrediente", "").strip()
     unidad = request.form.get("unidad_medida", "g").strip()
-    ubicacion = request.form.get("ubicacion", "").strip()
+    zona_almacenamiento = request.form.get("zona_almacenamiento", "").strip()
 
     if not nombre:
         flash("El nombre del ingrediente no puede quedar vacio.", "error")
@@ -890,13 +954,17 @@ def ingrediente_actualizar():
         id_ing = int(request.form.get("id_ingrediente", "0"))
         stock_minimo = Decimal(request.form.get("stock_minimo", "0").strip() or "0")
         precio_adicional = Decimal(request.form.get("precio_adicional", "0").strip() or "0")
+        porcion_adicional = Decimal(request.form.get("porcion_adicional", "0").strip() or "0")
+        id_direccion = int(request.form.get("id_direccion", "0"))
         filas = inventario_dao.actualizar_ingrediente(
             id_ingrediente=id_ing,
             nombre_ingrediente=nombre,
             unidad_medida=unidad,
             stock_minimo=stock_minimo,
             precio_adicional=precio_adicional,
-            ubicacion=ubicacion,
+            porcion_adicional=porcion_adicional,
+            id_direccion=id_direccion,
+            zona_almacenamiento=zona_almacenamiento,
             rol=rol,
         )
         _flash_resultado_dml(
@@ -1140,6 +1208,281 @@ def reservas():
         error_bd=error_bd,
         error_permiso=error_permiso,
     )
+
+
+
+
+# ------------------------------------------------------------------
+# Rol Chef: cola de cocina (el descuento de inventario lo hace PostgreSQL con un trigger)
+# ------------------------------------------------------------------
+@app.route("/cocina", methods=["GET"])
+def cocina():
+    rol = rol_actual()
+    error_bd = None
+    error_permiso = None
+    pedidos = []
+    try:
+        pedidos = cocina_dao.listar_cola(rol=rol)
+    except ErrorPermisoBD as exc:
+        error_permiso = exc.mensaje
+    except (ErrorConexionBD, ErrorNegocioBD) as exc:
+        error_bd = str(exc)
+    return render_template("cocina.html", pedidos=pedidos, error_bd=error_bd, error_permiso=error_permiso)
+
+
+@app.route("/cocina/avanzar", methods=["POST"])
+def cocina_avanzar():
+    rol = rol_actual()
+    try:
+        id_pedido = int(request.form.get("id_pedido", "0"))
+        estado_actual = request.form.get("estado_actual", "").strip()
+        nuevo = cocina_dao.avanzar_estado(id_pedido, estado_actual, rol=rol)
+        if nuevo == "En preparación":
+            flash(
+                f"Pedido #{id_pedido} en preparacion. El inventario se descuento automaticamente "
+                "(receta, ingredientes quitados y extras).",
+                "success",
+            )
+        else:
+            flash(f"Pedido #{id_pedido} marcado como {nuevo}.", "success")
+    except ValueError:
+        flash("Pedido no valido.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("cocina"))
+
+
+# ------------------------------------------------------------------
+# Rol Cliente: sus reservas (vista v_reserva_publica filtrada por cedula, sin login)
+# ------------------------------------------------------------------
+@app.route("/mis-reservas", methods=["GET"])
+def mis_reservas():
+    rol = rol_actual()
+    cedula = request.args.get("cedula", "").strip()
+    reservas_cliente = None
+    error_bd = None
+    error_permiso = None
+    if cedula:
+        try:
+            reservas_cliente = reserva_dao.listar_reservas_cliente(cedula, rol=rol)
+        except ErrorPermisoBD as exc:
+            error_permiso = exc.mensaje
+        except (ErrorConexionBD, ErrorNegocioBD) as exc:
+            error_bd = str(exc)
+    return render_template(
+        "mis_reservas.html",
+        cedula=cedula,
+        reservas=reservas_cliente,
+        error_bd=error_bd,
+        error_permiso=error_permiso,
+    )
+
+
+# ------------------------------------------------------------------
+# Rol Mesero: cambiar solo el estado de una mesa
+# ------------------------------------------------------------------
+@app.route("/mesas/estado", methods=["POST"])
+def mesas_estado():
+    rol = rol_actual()
+    try:
+        filas = mesa_dao.cambiar_estado_mesa(
+            id_mesa=int(request.form.get("id_mesa", "0")),
+            id_estado_mesa=int(request.form.get("id_estado_mesa", "0")),
+            rol=rol,
+        )
+        _flash_resultado_dml(filas, "Estado de la mesa actualizado.", "La mesa no existe.")
+    except ValueError:
+        flash("Datos de mesa no validos.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("mesas"))
+
+
+# ------------------------------------------------------------------
+# Rol Mesero / Administrador: tomar pedidos
+# ------------------------------------------------------------------
+def _entero(nombre: str, defecto: int = 0) -> int:
+    return int(request.form.get(nombre, defecto) or defecto)
+
+
+@app.route("/pedidos", methods=["GET"])
+def pedidos():
+    rol = rol_actual()
+    lista, datos = [], {}
+    error_bd = error_permiso = None
+    try:
+        lista = pedido_dao.listar_pedidos(rol=rol)
+        datos = pedido_dao.datos_formulario(rol=rol)
+    except ErrorPermisoBD as exc:
+        error_permiso = exc.mensaje
+    except (ErrorConexionBD, ErrorNegocioBD) as exc:
+        error_bd = str(exc)
+    return render_template("pedidos.html", pedidos=lista, datos=datos,
+                           error_bd=error_bd, error_permiso=error_permiso)
+
+
+@app.route("/pedidos/crear", methods=["POST"])
+def pedidos_crear():
+    rol = rol_actual()
+    try:
+        id_pedido = pedido_dao.crear_pedido(
+            _entero("id_mesa"),
+            request.form.get("cedula_cliente", "").strip(),
+            request.form.get("cedula_empleado", "").strip(),
+            rol=rol,
+        )
+        flash(f"Pedido #{id_pedido} creado. Agregue los platos.", "success")
+        return redirect(url_for("pedido_detalle", id_pedido=id_pedido))
+    except ValueError:
+        flash("Mesa no valida.", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("pedidos"))
+
+
+@app.route("/pedidos/<int:id_pedido>", methods=["GET"])
+def pedido_detalle(id_pedido: int):
+    rol = rol_actual()
+    pedido, datos = None, {}
+    error_bd = error_permiso = None
+    try:
+        pedido = pedido_dao.obtener_pedido(id_pedido, rol=rol)
+        datos = pedido_dao.datos_formulario(rol=rol)
+    except ErrorPermisoBD as exc:
+        error_permiso = exc.mensaje
+    except (ErrorConexionBD, ErrorNegocioBD) as exc:
+        error_bd = str(exc)
+    if pedido is None and not (error_bd or error_permiso):
+        flash(f"El pedido #{id_pedido} no existe.", "error")
+        return redirect(url_for("pedidos"))
+    return render_template("pedido_detalle.html", pedido=pedido, datos=datos,
+                           error_bd=error_bd, error_permiso=error_permiso)
+
+
+@app.route("/pedidos/<int:id_pedido>/linea", methods=["POST"])
+def pedido_linea(id_pedido: int):
+    rol = rol_actual()
+    try:
+        id_ing = _entero("id_ingrediente")
+        extra = request.form.get("cantidad_extra", "").strip()
+        pedido_dao.agregar_linea(
+            id_pedido,
+            _entero("id_plato"),
+            _entero("cantidad", 1),
+            request.form.get("observaciones"),
+            id_ing or None,
+            request.form.get("tipo_accion") or None,
+            Decimal(extra) if extra else None,
+            rol=rol,
+        )
+        flash("Plato agregado al pedido.", "success")
+    except (ValueError, InvalidOperation):
+        flash("Revise los datos del plato (cantidad y extra deben ser numeros).", "error")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("pedido_detalle", id_pedido=id_pedido))
+
+
+@app.route("/pedidos/<int:id_pedido>/cancelar", methods=["POST"])
+def pedido_cancelar(id_pedido: int):
+    rol = rol_actual()
+    try:
+        pedido_dao.cancelar_pedido(id_pedido, rol=rol)
+        flash(f"Pedido #{id_pedido} cancelado.", "success")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("pedido_detalle", id_pedido=id_pedido))
+
+
+# ------------------------------------------------------------------
+# Cliente: reservar sin estar registrado (funcion de PostgreSQL, sin permisos de escritura)
+# ------------------------------------------------------------------
+@app.route("/reservar", methods=["GET", "POST"])
+def reservar():
+    rol = rol_actual()
+    error_bd = error_permiso = None
+    tipos = []
+    confirmacion = None
+    valores = request.form if request.method == "POST" else {}
+    try:
+        tipos = cliente_dao.tipos_reserva(rol=rol)
+        if request.method == "POST":
+            try:
+                fecha = datetime.strptime(
+                    f"{request.form.get('fecha', '').strip()} {request.form.get('hora', '').strip()}",
+                    "%Y-%m-%d %H:%M",
+                )
+                personas = int(request.form.get("personas", "0") or 0)
+                id_tipo = int(request.form.get("id_tipo_reserva", "0") or 0)
+            except ValueError:
+                flash("Revise la fecha, la hora y la cantidad de personas.", "error")
+            else:
+                try:
+                    confirmacion = cliente_dao.reservar_como_cliente(
+                        request.form.get("cedula", ""),
+                        request.form.get("nombre", ""),
+                        request.form.get("telefono"),
+                        request.form.get("email"),
+                        fecha,
+                        personas,
+                        id_tipo,
+                        rol=rol,
+                    )
+                    confirmacion["cedula"] = request.form.get("cedula", "").strip()
+                    confirmacion["fecha"] = fecha
+                    valores = {}
+                except ErrorNegocioBD as exc:
+                    flash(exc.mensaje, "error")
+    except ErrorPermisoBD as exc:
+        error_permiso = exc.mensaje
+    except (ErrorConexionBD, ErrorNegocioBD) as exc:
+        error_bd = str(exc)
+    return render_template("reservar.html", tipos=tipos, confirmacion=confirmacion, valores=valores,
+                           error_bd=error_bd, error_permiso=error_permiso)
+
+
+# ------------------------------------------------------------------
+# Mesero / Administrador: registrar un cliente nuevo
+# ------------------------------------------------------------------
+@app.route("/clientes/crear", methods=["POST"])
+def clientes_crear():
+    rol = rol_actual()
+    try:
+        cedula = cliente_dao.crear_cliente(
+            request.form.get("cedula", ""),
+            request.form.get("nombre", ""),
+            request.form.get("telefono"),
+            request.form.get("email"),
+            rol=rol,
+        )
+        flash(f"Cliente {cedula} registrado. Ya puede tomarle un pedido o reservarle una mesa.", "success")
+    except ErrorPermisoBD as exc:
+        flash(exc.mensaje, "permiso")
+    except ErrorNegocioBD as exc:
+        flash(f"[{exc.tipo}] {exc.mensaje}", "error")
+    except ErrorConexionBD as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("pedidos"))
 
 
 if __name__ == "__main__":

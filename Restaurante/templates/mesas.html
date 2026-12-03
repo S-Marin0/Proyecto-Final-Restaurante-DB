@@ -11,11 +11,12 @@
   <div class="alert alert-permiso">
     <strong>Acceso restringido por la base de datos:</strong><br>
     {{ error_permiso }}<br>
-    <span style="font-size:0.86rem;">Cambie al perfil <strong>Operacion</strong> en la barra superior para administrar las mesas.</span>
+    <span style="font-size:0.86rem;">Cambie al perfil <strong>Administrador</strong> en la barra superior para administrar las mesas.</span>
   </div>
 {% elif error_bd %}
   <div class="alert alert-error">{{ error_bd }}</div>
 {% else %}
+  {% if rol_activo == 'operacion' %}
   <div class="card">
     <h2>Agregar nueva mesa</h2>
     <form method="post" action="{{ url_for('mesas_crear') }}">
@@ -42,6 +43,7 @@
       </div>
     </form>
   </div>
+  {% endif %}
 
   <div class="card">
     <h2>Mesas registradas ({{ mesas | length }})</h2>
@@ -52,7 +54,7 @@
           <th>ID</th>
           <th>Numero, capacidad y estado</th>
           <th>Historial</th>
-          <th>Retirar</th>
+          {% if rol_activo == 'operacion' %}<th>Retirar</th>{% endif %}
         </tr>
       </thead>
       <tbody>
@@ -60,6 +62,7 @@
           <tr>
             <td><strong>#{{ m.id_mesa }}</strong></td>
             <td>
+              {% if rol_activo == 'operacion' %}
               <form method="post" action="{{ url_for('mesas_actualizar') }}" class="form-row" style="gap:8px;">
                 <input type="hidden" name="id_mesa" value="{{ m.id_mesa }}">
                 <input type="number" name="numero_mesa" value="{{ m.numero_mesa }}" required style="width:95px;" title="Numero de mesa">
@@ -71,16 +74,28 @@
                 </select>
                 <button type="submit" class="btn btn-sm">Guardar</button>
               </form>
+              {% else %}
+              <form method="post" action="{{ url_for('mesas_estado') }}" class="form-row" style="gap:8px;">
+                <input type="hidden" name="id_mesa" value="{{ m.id_mesa }}">
+                <strong>Mesa {{ m.numero_mesa }}</strong> <span class="muted">· {{ m.capacidad_mesa }} pers.</span>
+                <select name="id_estado_mesa" style="width:175px;">
+                  {% for e in estados_mesa %}
+                    <option value="{{ e.id }}" {% if e.id == m.id_estado_mesa %}selected{% endif %}>{{ e.nombre }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm">Guardar estado</button>
+              </form>
+              {% endif %}
             </td>
             <td class="muted">
               {{ m.total_pedidos }} ped. · {{ m.total_reservas }} res.
             </td>
-            <td>
+            {% if rol_activo == 'operacion' %}<td>
               <form method="post" action="{{ url_for('mesas_eliminar') }}" data-num="{{ m.numero_mesa }}" onsubmit="return confirm('¿Seguro que desea eliminar la Mesa ' + this.dataset.num + '?');">
                 <input type="hidden" name="id_mesa" value="{{ m.id_mesa }}">
                 <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
               </form>
-            </td>
+            </td>{% endif %}
           </tr>
         {% endfor %}
       </tbody>

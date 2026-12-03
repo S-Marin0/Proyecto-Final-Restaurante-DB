@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Pedido{% endblock %}
+
+{% block content %}
+{% if error_permiso %}
+  <div class="alert alert-permiso"><strong>Acceso restringido por la base de datos:</strong><br>{{ error_permiso }}</div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% else %}
+<div class="page-header">
+  <h2>Pedido #{{ pedido.id_pedido }} · Mesa {{ pedido.mesa }}
+    <span class="badge {% if pedido.estado == 'Pendiente' %}badge-warn{% elif pedido.estado == 'Cancelado' %}badge-red{% elif pedido.estado == 'Pagado' %}badge-green{% else %}badge-purple{% endif %}">{{ pedido.estado }}</span>
+  </h2>
+  <p>Cliente: {{ pedido.cliente or '—' }} · Atiende: {{ pedido.mesero }} · <a href="{{ url_for('pedidos') }}">Volver a pedidos</a></p>
+</div>
+
+<div class="card">
+  <h2>Platos del pedido</h2>
+  {% if pedido.lineas %}
+  <table>
+    <thead><tr><th>Plato</th><th>Cant.</th><th>Precio unit.</th><th>Personalizacion</th><th>Observaciones</th></tr></thead>
+    <tbody>
+      {% for l in pedido.lineas %}
+        <tr>
+          <td><strong>{{ l.plato }}</strong></td>
+          <td>{{ l.cantidad }}</td>
+          <td>{{ l.precio | moneda }}</td>
+          <td>
+            {% for x in l.extras %}
+              {% if x.accion == 'QUITAR' %}Sin {{ x.ingrediente }}{% else %}Extra {{ x.ingrediente }} ({{ x.cantidad }} {{ x.unidad }}, +{{ x.ajuste | moneda }}){% endif %}{% if not loop.last %}<br>{% endif %}
+            {% else %}—{% endfor %}
+          </td>
+          <td>{{ l.observaciones or '—' }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">Aun no tiene platos.</p>
+  {% endif %}
+  <p style="text-align:right; margin-top:10px;"><strong>Total: {{ pedido.total | moneda }}</strong></p>
+</div>
+
+{% if pedido.estado == 'Pendiente' %}
+<div class="card">
+  <h2>Agregar plato</h2>
+  <form method="post" action="{{ url_for('pedido_linea', id_pedido=pedido.id_pedido) }}">
+    <div class="form-row">
+      <div class="field">
+        <label for="id_plato">Plato *</label>
+        <select id="id_plato" name="id_plato" required>
+          {% for p in datos.platos %}
+            <option value="{{ p.id }}">{{ p.nombre }} · {{ p.precio | moneda }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field" style="max-width:110px;">
+        <label for="cantidad">Cantidad *</label>
+        <input type="number" id="cantidad" name="cantidad" min="1" value="1" required>
+      </div>
+      <div class="field">
+        <label for="observaciones">Observaciones</label>
+        <input type="text" id="observaciones" name="observaciones" placeholder="Ej. termino medio">
+      </div>
+    </div>
+    <div class="form-row" style="margin-top:10px;">
+      <div class="field">
+        <label for="id_ingrediente">Personalizar (opcional)</label>
+        <select id="id_ingrediente" name="id_ingrediente">
+          <option value="0">— sin cambios —</option>
+          {% for i in datos.ingredientes %}
+            <option value="{{ i.id }}">{{ i.nombre }} ({{ i.unidad }}; extra {{ i.precio | moneda }} por {{ i.porcion }} {{ i.unidad }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field" style="max-width:150px;">
+        <label for="tipo_accion">Accion</label>
+        <select id="tipo_accion" name="tipo_accion">
+          <option value="AGREGAR">Agregar extra</option>
+          <option value="QUITAR">Quitar</option>
+        </select>
+      </div>
+      <div class="field" style="max-width:150px;">
+        <label for="cantidad_extra">Cantidad extra</label>
+        <input type="number" step="any" id="cantidad_extra" name="cantidad_extra" placeholder="solo si agrega">
+      </div>
+      <div><button type="submit" class="btn btn-success">Agregar plato</button></div>
+    </div>
+    <p class="muted" style="margin-top:8px;">El precio extra = precio del extra × cantidad ÷ porcion estandar. Si quita un ingrediente, no se descuenta del inventario ni se cobra.</p>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Cancelar pedido</h2>
+  <p class="muted">Solo se puede cancelar mientras la cocina no lo haya tomado. La mesa queda Disponible si no tiene mas pedidos activos.</p>
+  <form method="post" action="{{ url_for('pedido_cancelar', id_pedido=pedido.id_pedido) }}" onsubmit="return confirm('¿Cancelar este pedido?');">
+    <button type="submit" class="btn btn-danger">Cancelar pedido</button>
+  </form>
+</div>
+{% else %}
+<div class="card"><p class="muted">Este pedido esta <strong>{{ pedido.estado }}</strong>: ya no admite cambios de platos.
+  {% if pedido.estado in ('Listo','Entregado') %}Cobrelo en la pantalla de Facturas.{% endif %}</p></div>
+{% endif %}
+{% endif %}
+{% endblock %}

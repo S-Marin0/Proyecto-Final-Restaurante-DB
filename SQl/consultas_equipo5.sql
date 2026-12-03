@@ -198,7 +198,7 @@ WHERE m.tipo_movimiento = 'SALIDA_VENTA' AND pe.id_estado_pedido = 5;
 -- PREGUNTA: ¿Cuantos pedidos ha tenido cada mesa, incluidas las que no tienen ninguno?
 -- RESULTADO: mesas 7 y 8 con 0 pedidos; mesa 5: 4; mesa 4: 5; mesa 6: 5;
 --   mesa 2: 6; mesa 3: 6; mesa 1: 7.
--- QUE VEO: la mesa 7 (4 puestos, en limpieza) y la mesa 8 (10 puestos, fuera de
+-- QUE VEO: la mesa 7 (4 puestos, en limpieza) y la 8 (10 puestos, fuera de
 --   servicio) no han vendido nada; la mesa 5, de 8 puestos, es la que menos
 --   vende entre las que si se usan.
 -- QUE SIGNIFICA: la mesa de 10 puestos esta parada y las mesas grandes se
@@ -232,12 +232,16 @@ ORDER BY pedidos, m.numero_mesa;
 --   aguacate solo en la cantidad que piden los adicionales.
 -- -------------------------------------------------------------
 SELECT i.nombre_ingrediente, i.stock_actual, i.unidad_medida,
+       i.zona_almacenamiento,
+       vd.direccion_estandarizada,
        (SELECT COUNT(*)
         FROM PersonalizacionDetalle pd
         WHERE pd.id_ingrediente = i.id_ingrediente
           AND pd.tipo_accion = 'AGREGAR') AS veces_como_adicional
 FROM Ingrediente i
-WHERE NOT EXISTS (SELECT 1 FROM Receta r WHERE r.id_ingrediente = i.id_ingrediente)
+JOIN v_direccion_estandarizada vd ON vd.id_direccion = i.id_direccion
+WHERE i.stock_actual > 0
+  AND NOT EXISTS (SELECT 1 FROM Receta r WHERE r.id_ingrediente = i.id_ingrediente)
 ORDER BY i.nombre_ingrediente;
 
 
@@ -257,10 +261,13 @@ SELECT p.id_pedido, p.fecha_creacion,
        (SELECT COUNT(*)
         FROM Pedido q
         WHERE q.id_estado_pedido IN (1, 2)                      -- Pendiente, En preparacion
-          AND q.fecha_creacion < p.fecha_creacion) AS pedidos_por_delante
+          AND (
+              q.fecha_creacion < p.fecha_creacion
+              OR (q.fecha_creacion = p.fecha_creacion AND q.id_pedido < p.id_pedido)
+          )) AS pedidos_por_delante
 FROM Pedido p
 WHERE p.id_estado_pedido IN (1, 2)
-ORDER BY p.fecha_creacion;
+ORDER BY p.fecha_creacion, p.id_pedido;
 
 
 -- -------------------------------------------------------------
@@ -286,3 +293,27 @@ SELECT nombre_plato, precio_base
 FROM Plato
 WHERE precio_base > (SELECT MAX(precio_base) FROM Plato WHERE id_categoria_plato = 4)
 ORDER BY precio_base, nombre_plato;
+
+-- -------------------------------------------------------------
+-- CONSULTA COMPLEMENTARIA · Estandarizacion de direcciones
+-- Los grupos compuestos Via_principal, Via_generadora y Placa del E/R
+-- se almacenan mediante sus componentes atomicos y se presentan como texto.
+-- Ejemplo esperado: Calle 80 # 90-26 BIS.
+-- -------------------------------------------------------------
+SELECT id_direccion,
+       activa,
+       tipo_via_principal,
+       numero_via_principal,
+       letra_via_principal,
+       sufijo_via_principal,
+       cuadrante_via_principal,
+       numero_via_generadora,
+       letra_via_generadora,
+       sufijo_via_generadora,
+       letra_sufijo_via_generadora,
+       numero_placa,
+       sufijo_placa,
+       cuadrante_placa,
+       direccion_estandarizada
+FROM v_direccion_estandarizada
+ORDER BY id_direccion;

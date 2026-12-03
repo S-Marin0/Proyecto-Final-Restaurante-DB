@@ -19,17 +19,39 @@ TIPOS_MOVIMIENTO_VALIDOS = ("ENTRADA_COMPRA", "SALIDA_VENTA")
 
 
 def listar_ingredientes(rol: str = "operacion") -> list[dict]:
-    """Lista todos los ingredientes del inventario ordenados por id."""
+    """Lista ingredientes con direccion postal estandarizada y zona interna."""
     sql = """
-        SELECT id_ingrediente,
-               nombre_ingrediente,
-               unidad_medida,
-               stock_actual,
-               stock_minimo,
-               precio_adicional,
-               ubicacion
-        FROM Ingrediente
-        ORDER BY id_ingrediente ASC
+        SELECT i.id_ingrediente,
+               i.nombre_ingrediente,
+               i.unidad_medida,
+               i.stock_actual,
+               i.stock_minimo,
+               i.precio_adicional,
+               i.porcion_adicional,
+               i.id_direccion,
+               vd.activa AS direccion_activa,
+               vd.direccion_estandarizada,
+               i.zona_almacenamiento
+        FROM Ingrediente i
+        JOIN v_direccion_estandarizada vd
+          ON vd.id_direccion = i.id_direccion
+        ORDER BY i.id_ingrediente ASC
+    """
+    try:
+        with obtener_cursor(rol=rol, autocommit=True) as (_, cur):
+            cur.execute(sql)
+            columnas = [desc[0] for desc in cur.description]
+            return [dict(zip(columnas, fila)) for fila in cur.fetchall()]
+    except pyodbc.Error as exc:
+        raise traducir_error_pg(exc) from exc
+
+
+def listar_direcciones(rol: str = "operacion") -> list[dict]:
+    """Lista direcciones para el selector de ubicacion fisica del ingrediente."""
+    sql = """
+        SELECT id_direccion, activa, direccion_estandarizada
+        FROM v_direccion_estandarizada
+        ORDER BY id_direccion
     """
     try:
         with obtener_cursor(rol=rol, autocommit=True) as (_, cur):
@@ -71,38 +93,30 @@ def crear_ingrediente(
     stock_inicial: Decimal,
     stock_minimo: Decimal,
     precio_adicional: Decimal,
-    ubicacion: str,
+    porcion_adicional: Decimal,
+    id_direccion: int,
+    zona_almacenamiento: str,
     rol: str = "operacion",
 ) -> int:
-    """
-    Crea un nuevo ingrediente. Si stock_inicial > 0, registra tambien la entrada
-    inicial en MovimientoInventario dentro de la misma transaccion.
-    """
+    """Crea ingrediente, direcciona su sede y registra stock inicial atomicamente."""
     if stock_inicial < 0:
-        raise ErrorNegocioBD(
-            "CHECK",
-            "El stock inicial del ingrediente no puede ser negativo.",
-            sqlstate="23514",
-        )
+        raise ErrorNegocioBD("CHECK", "El stock inicial no puede ser negativo.", sqlstate="23514")
+    if porcion_adicional <= 0:
+        raise ErrorNegocioBD("CHECK", "La porcion adicional debe ser mayor que cero.", sqlstate="23514")
+    if id_direccion <= 0:
+        raise ErrorNegocioBD("REGLA_NEGOCIO", "Seleccione una direccion valida.")
 
     sql_insert = """
         INSERT INTO Ingrediente (
-            nombre_ingrediente,
-            unidad_medida,
-            stock_actual,
-            stock_minimo,
-            precio_adicional,
-            ubicacion
+            nombre_ingrediente, unidad_medida, stock_actual, stock_minimo,
+            precio_adicional, porcion_adicional, id_direccion, zona_almacenamiento
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id_ingrediente
     """
     sql_mov = """
         INSERT INTO MovimientoInventario (
-            id_ingrediente,
-            id_detalle,
-            tipo_movimiento,
-            cantidad_movimiento
+            id_ingrediente, id_detalle, tipo_movimiento, cantidad_movimiento
         )
         VALUES (?, NULL, 'ENTRADA_COMPRA', ?)
     """
@@ -111,12 +125,9 @@ def crear_ingrediente(
             cur.execute(
                 sql_insert,
                 (
-                    nombre_ingrediente.strip(),
-                    unidad_medida.strip(),
-                    stock_inicial,
-                    stock_minimo,
-                    precio_adicional,
-                    ubicacion.strip() or None,
+                    nombre_ingrediente.strip(), unidad_medida.strip(), stock_inicial,
+                    stock_minimo, precio_adicional, porcion_adicional,
+                    id_direccion, zona_almacenamiento.strip() or None,
                 ),
             )
             fila = cur.fetchone()
@@ -135,20 +146,26 @@ def actualizar_ingrediente(
     unidad_medida: str,
     stock_minimo: Decimal,
     precio_adicional: Decimal,
-    ubicacion: str,
+    porcion_adicional: Decimal,
+    id_direccion: int,
+    zona_almacenamiento: str,
     rol: str = "operacion",
 ) -> int:
-    """
-    Actualiza metadatos y umbrales de un ingrediente existente.
-    El stock_actual solo cambia mediante movimientos auditados en MovimientoInventario.
-    """
+    """Actualiza atributos descriptivos; el stock solo cambia por movimientos."""
+    if porcion_adicional <= 0:
+        raise ErrorNegocioBD("CHECK", "La porcion adicional debe ser mayor que cero.", sqlstate="23514")
+    if id_direccion <= 0:
+        raise ErrorNegocioBD("REGLA_NEGOCIO", "Seleccione una direccion valida.")
+
     sql = """
         UPDATE Ingrediente
         SET nombre_ingrediente = ?,
             unidad_medida = ?,
             stock_minimo = ?,
             precio_adicional = ?,
-            ubicacion = ?
+            porcion_adicional = ?,
+            id_direccion = ?,
+            zona_almacenamiento = ?
         WHERE id_ingrediente = ?
     """
     try:
@@ -156,12 +173,9 @@ def actualizar_ingrediente(
             cur.execute(
                 sql,
                 (
-                    nombre_ingrediente.strip(),
-                    unidad_medida.strip(),
-                    stock_minimo,
-                    precio_adicional,
-                    ubicacion.strip() or None,
-                    id_ingrediente,
+                    nombre_ingrediente.strip(), unidad_medida.strip(), stock_minimo,
+                    precio_adicional, porcion_adicional, id_direccion,
+                    zona_almacenamiento.strip() or None, id_ingrediente,
                 ),
             )
             return cur.rowcount

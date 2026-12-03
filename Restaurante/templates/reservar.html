@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Reservar{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Reservar una mesa</h2>
+  <p>
+    No necesita estar registrado: si es su primera vez, sus datos se guardan al reservar. El sistema le asigna la mesa
+    disponible mas ajustada a su grupo. Atendemos hasta las 22:00 y puede reservar con hasta 90 dias de anticipacion
+    (maximo 3 reservas activas por cedula). La reserva queda <strong>Pendiente</strong> hasta que el restaurante la confirme.
+  </p>
+</div>
+
+{% if error_permiso %}
+  <div class="alert alert-permiso"><strong>Acceso restringido por la base de datos:</strong><br>{{ error_permiso }}</div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% else %}
+  {% if confirmacion %}
+    <div class="card">
+      <h2>Reserva registrada</h2>
+      <p>Reserva <strong>#{{ confirmacion.id_reserva }}</strong> · Mesa <strong>{{ confirmacion.numero_mesa }}</strong> ·
+         {{ confirmacion.fecha.strftime('%d/%m/%Y %H:%M') }}.</p>
+      <p><a class="btn btn-ghost" href="{{ url_for('mis_reservas', cedula=confirmacion.cedula) }}">Ver mis reservas</a></p>
+    </div>
+  {% endif %}
+  <div class="card">
+    <form method="post" action="{{ url_for('reservar') }}">
+      <div class="form-row">
+        <div class="field" style="max-width:200px;"><label for="cedula">Cedula *</label>
+          <input type="text" id="cedula" name="cedula" maxlength="20" required value="{{ valores.get('cedula', '') }}"></div>
+        <div class="field"><label for="nombre">Nombre completo *</label>
+          <input type="text" id="nombre" name="nombre" maxlength="100" required value="{{ valores.get('nombre', '') }}"></div>
+      </div>
+      <div class="form-row" style="margin-top:10px;">
+        <div class="field" style="max-width:200px;"><label for="telefono">Telefono (opcional)</label>
+          <input type="text" id="telefono" name="telefono" maxlength="20" value="{{ valores.get('telefono', '') }}"></div>
+        <div class="field"><label for="email">Correo (opcional)</label>
+          <input type="email" id="email" name="email" maxlength="100" value="{{ valores.get('email', '') }}"></div>
+      </div>
+      <div class="form-row" style="margin-top:10px;">
+        <div class="field" style="max-width:190px;"><label for="fecha">Fecha *</label>
+          <input type="date" id="fecha" name="fecha" required value="{{ valores.get('fecha', '') }}"></div>
+        <div class="field" style="max-width:150px;"><label for="hora">Hora *</label>
+          <input type="time" id="hora" name="hora" required value="{{ valores.get('hora', '') }}"></div>
+        <div class="field" style="max-width:130px;"><label for="personas">Personas *</label>
+          <input type="number" id="personas" name="personas" min="1" max="20" required value="{{ valores.get('personas', 2) }}"></div>
+        <div class="field"><label for="id_tipo_reserva">Tipo *</label>
+          <select id="id_tipo_reserva" name="id_tipo_reserva" required>
+            {% for t in tipos %}
+              <option value="{{ t.id }}" {% if valores.get('id_tipo_reserva')|string == t.id|string %}selected{% endif %}>{{ t.nombre }} · {{ t.duracion }} h{% if t.costo and t.costo > 0 %} · +{{ t.costo | moneda }}{% endif %}</option>
+            {% endfor %}
+          </select></div>
+        <div><button type="submit" class="btn btn-success">Reservar</button></div>
+      </div>
+    </form>
+  </div>
+{% endif %}
+{% endblock %}

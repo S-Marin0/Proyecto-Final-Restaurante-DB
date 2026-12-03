@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Pedidos{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Pedidos</h2>
+  <p>Cree un pedido para una mesa y agregue sus platos. La cocina lo recibe en su cola; al empezar a prepararlo, PostgreSQL descuenta el inventario. El cobro se hace en <strong>Facturas</strong>.</p>
+</div>
+
+{% if error_permiso %}
+  <div class="alert alert-permiso"><strong>Acceso restringido por la base de datos:</strong><br>{{ error_permiso }}</div>
+{% elif error_bd %}
+  <div class="alert alert-error">{{ error_bd }}</div>
+{% else %}
+  <div class="card">
+    <h2>Cliente nuevo</h2>
+    <p class="muted">Si el cliente aun no esta registrado, registrelo aqui para poder tomarle el pedido o reservarle una mesa. Queda con estado <em>Nuevo</em>.</p>
+    <form method="post" action="{{ url_for('clientes_crear') }}">
+      <div class="form-row">
+        <div class="field" style="max-width:190px;"><label for="c_cedula">Cedula *</label><input type="text" id="c_cedula" name="cedula" maxlength="20" required></div>
+        <div class="field"><label for="c_nombre">Nombre *</label><input type="text" id="c_nombre" name="nombre" maxlength="100" required></div>
+        <div class="field" style="max-width:170px;"><label for="c_tel">Telefono</label><input type="text" id="c_tel" name="telefono" maxlength="20"></div>
+        <div class="field"><label for="c_mail">Correo</label><input type="email" id="c_mail" name="email" maxlength="100"></div>
+        <div><button type="submit" class="btn">Registrar cliente</button></div>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Nuevo pedido</h2>
+    <form method="post" action="{{ url_for('pedidos_crear') }}">
+      <div class="form-row">
+        <div class="field">
+          <label for="id_mesa">Mesa *</label>
+          <select id="id_mesa" name="id_mesa" required>
+            {% for m in datos.mesas %}
+              <option value="{{ m.id }}">Mesa {{ m.numero }} ({{ m.capacidad }} pers.) · {{ m.estado }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="cedula_cliente">Cliente *</label>
+          <select id="cedula_cliente" name="cedula_cliente" required>
+            {% for c in datos.clientes %}
+              <option value="{{ c.cedula }}">{{ c.nombre }} ({{ c.cedula }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="cedula_empleado">Atiende *</label>
+          <select id="cedula_empleado" name="cedula_empleado" required>
+            {% for e in datos.empleados %}
+              <option value="{{ e.cedula }}">{{ e.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div><button type="submit" class="btn btn-success">Crear pedido</button></div>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Ultimos pedidos</h2>
+    <table>
+      <thead><tr><th>#</th><th>Fecha</th><th>Mesa</th><th>Estado</th><th>Cliente</th><th>Mesero</th><th>Total</th><th></th></tr></thead>
+      <tbody>
+        {% for p in pedidos %}
+          <tr>
+            <td><strong>#{{ p.id_pedido }}</strong></td>
+            <td>{{ p.fecha.strftime('%d/%m/%Y %H:%M') if p.fecha else '' }}</td>
+            <td>{{ p.mesa }}</td>
+            <td><span class="badge {% if p.estado == 'Pendiente' %}badge-warn{% elif p.estado == 'Cancelado' %}badge-red{% elif p.estado == 'Pagado' %}badge-green{% else %}badge-purple{% endif %}">{{ p.estado }}</span></td>
+            <td>{{ p.cliente or '—' }}</td>
+            <td>{{ p.mesero }}</td>
+            <td>{{ p.total | moneda }}</td>
+            <td><a class="btn btn-sm" href="{{ url_for('pedido_detalle', id_pedido=p.id_pedido) }}">Abrir</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

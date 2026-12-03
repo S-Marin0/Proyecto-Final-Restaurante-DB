@@ -11,7 +11,7 @@
   <div class="alert alert-permiso">
     <strong>Acceso restringido por la base de datos:</strong><br>
     {{ error_permiso }}<br>
-    <span style="font-size:0.86rem;">Cambie al perfil <strong>Operacion</strong> en la barra superior para consultar las alertas de cocina e inventario.</span>
+    <span style="font-size:0.86rem;">Cambie al perfil <strong>Administrador</strong> en la barra superior para consultar las alertas de cocina e inventario.</span>
   </div>
 {% elif error_bd %}
   <div class="alert alert-error">{{ error_bd }}</div>
@@ -71,7 +71,8 @@
             <th>Ingrediente</th>
             <th>Stock actual</th>
             <th>Unidad</th>
-            <th>Ubicacion</th>
+            <th>Direccion fisica</th>
+            <th>Zona interna</th>
             <th>Rotacion como adicional</th>
           </tr>
         </thead>
@@ -81,7 +82,8 @@
               <td><strong>{{ i.nombre_ingrediente }}</strong></td>
               <td>{{ i.stock_actual }}</td>
               <td>{{ i.unidad_medida }}</td>
-              <td>{{ i.ubicacion }}</td>
+              <td>{{ i.direccion_estandarizada }}</td>
+              <td>{{ i.zona_almacenamiento or 'Sin especificar' }}</td>
               <td>
                 {% if i.veces_como_adicional == 0 %}
                   <span class="badge badge-red">Sin salida (pausar compra)</span>
@@ -109,7 +111,8 @@
             <th>Stock actual</th>
             <th>Stock minimo</th>
             <th>Unidad</th>
-            <th>Ubicacion</th>
+            <th>Direccion fisica</th>
+            <th>Zona interna</th>
           </tr>
         </thead>
         <tbody>
@@ -119,7 +122,8 @@
               <td><span class="badge badge-red">{{ b.stock_actual }}</span></td>
               <td>{{ b.stock_minimo }}</td>
               <td>{{ b.unidad_medida }}</td>
-              <td>{{ b.ubicacion }}</td>
+              <td>{{ b.direccion_estandarizada }}</td>
+              <td>{{ b.zona_almacenamiento or 'Sin especificar' }}</td>
             </tr>
           {% endfor %}
         </tbody>

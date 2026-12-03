@@ -11,14 +11,15 @@
   <div class="alert alert-permiso">
     <strong>Acceso restringido por la base de datos:</strong><br>
     {{ error_permiso }}<br>
-    <span style="font-size:0.86rem;">Cambie al perfil <strong>Operacion</strong> en la barra superior para gestionar facturas.</span>
+    <span style="font-size:0.86rem;">Cambie al perfil <strong>Administrador</strong> en la barra superior para gestionar facturas.</span>
   </div>
 {% elif error_bd %}
   <div class="alert alert-error">{{ error_bd }}</div>
 {% else %}
   <div class="card">
     <h2>Emitir nueva factura</h2>
-    <p class="muted">Seleccione el pedido a facturar. Puede ajustar el monto y elegir si el pedido queda marcado automaticamente como <strong>Pagado</strong>.</p>
+    <p class="muted">Seleccione un pedido no cancelado. La aplicacion impide emitir facturas para pedidos Cancelados y verifica nuevamente el estado del pedido antes de registrar el pago.</p>
+    {% if pedidos %}
     <form method="post" action="{{ url_for('facturas_crear') }}">
       <div class="form-row">
         <div class="field" style="max-width:190px;">
@@ -51,11 +52,14 @@
 
       <div class="form-row" style="margin-top:12px; justify-content:space-between;">
         <label style="display:flex; align-items:center; gap:7px; font-weight:500;">
-          <input type="checkbox" name="marcar_pedido_pagado" checked> Marcar el pedido como <strong>Pagado</strong> al emitir la factura
+          <input type="checkbox" name="marcar_pedido_pagado" checked> Marcar el pedido como <strong>Pagado</strong> cuando las facturas cubran su total (si es un pago parcial queda igual)
         </label>
         <button type="submit" class="btn btn-success">Emitir factura</button>
       </div>
     </form>
+    {% else %}
+      <div class="alert alert-warning">No hay pedidos elegibles para facturacion. Los pedidos con estado Cancelado no se pueden facturar.</div>
+    {% endif %}
   </div>
 
   <div class="card">
@@ -79,17 +83,21 @@
             <td>{{ f.nombre_cliente }}<br><small class="muted">Mesa {{ f.numero_mesa }} · {{ f.nombre_estado_pedido }}</small></td>
             <td>{{ f.total_calculado_pedido | moneda }}</td>
             <td>
-              <form method="post" action="{{ url_for('facturas_actualizar') }}" class="form-row" style="gap:6px;">
-                <input type="hidden" name="numero_factura" value="{{ f.numero_factura }}">
-                <input type="number" name="id_pedido" value="{{ f.id_pedido }}" required style="width:85px;" title="ID Pedido">
-                <input type="number" step="any" name="monto_total" value="{{ f.monto_total }}" required style="width:120px;" title="Monto total">
-                <select name="metodo_pago" style="width:140px;">
-                  {% for mp in metodos_pago %}
-                    <option value="{{ mp }}" {% if mp == f.metodo_pago %}selected{% endif %}>{{ mp }}</option>
-                  {% endfor %}
-                </select>
-                <button type="submit" class="btn btn-sm">Guardar</button>
-              </form>
+              {% if f.nombre_estado_pedido == 'Cancelado' %}
+                <span class="muted">Bloqueada: el pedido asociado esta Cancelado.</span>
+              {% else %}
+                <form method="post" action="{{ url_for('facturas_actualizar') }}" class="form-row" style="gap:6px;">
+                  <input type="hidden" name="numero_factura" value="{{ f.numero_factura }}">
+                  <input type="number" name="id_pedido" value="{{ f.id_pedido }}" required style="width:85px;" title="ID Pedido">
+                  <input type="number" step="any" name="monto_total" value="{{ f.monto_total }}" required style="width:120px;" title="Monto total">
+                  <select name="metodo_pago" style="width:140px;">
+                    {% for mp in metodos_pago %}
+                      <option value="{{ mp }}" {% if mp == f.metodo_pago %}selected{% endif %}>{{ mp }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn btn-sm">Guardar</button>
+                </form>
+              {% endif %}
             </td>
           </tr>
         {% endfor %}
